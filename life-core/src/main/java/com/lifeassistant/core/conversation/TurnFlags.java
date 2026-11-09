@@ -33,7 +33,7 @@ public class TurnFlags {
     public static final String LIMIT_HINT = "工具调用次数已到上限，直接根据已有信息回答用户，不要再调用任何工具";
 
     private record Turn(String input, Set<String> flags, long startedAt, Map<String, Integer> calls,
-                        Map<String, Integer> counters) {
+                        Map<String, Integer> counters, Map<String, Object> attrs) {
     }
 
     /** 用户发了一条新消息：开始新的一轮，记下这句话。 */
@@ -41,7 +41,7 @@ public class TurnFlags {
         long now = System.currentTimeMillis();
         turns.values().removeIf(t -> now - t.startedAt() > TURN_MS);
         turns.put(conversationId, new Turn(input == null ? "" : input, ConcurrentHashMap.newKeySet(), now,
-                new ConcurrentHashMap<>(), new ConcurrentHashMap<>()));
+                new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>()));
     }
 
     /** 在当前工具调用所属会话的这一轮打个标记。 */
@@ -116,6 +116,13 @@ public class TurnFlags {
     public boolean done(String key) {
         Turn t = current();
         return t != null && t.flags().contains("once:" + key);
+    }
+
+    /** 这一轮里挂的一个对象（比如这一轮比价的扣费状态），没有就用 create 建一个；不在会话里调用时返回 null。 */
+    @SuppressWarnings("unchecked")
+    public <T> T attr(String key, java.util.function.Supplier<T> create) {
+        Turn t = current();
+        return t == null ? null : (T) t.attrs().computeIfAbsent(key, k -> create.get());
     }
 
     /** 现在是不是在某个会话的一轮对话里（工具调用期间）。 */

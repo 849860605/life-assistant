@@ -36,5 +36,13 @@ class RouterServiceTest {
         assertThat(RouterService.isFollowUpConfirmation("明天早上8点提醒我交电费")).isFalse();
         assertThat(RouterService.isFollowUpConfirmation("可以帮我规划一下下周去杭州玩两天的行程吗")).isFalse();
         assertThat(RouterService.isFollowUpConfirmation("你好")).isFalse();
+        // 整句都是确认语才算
+        for (String yes : new String[]{"可以", "好的！", "可以，都存", "好的，保存吧", "嗯嗯", "ok", "确定，保存这一版", "行吧，就这家", "记一下"}) {
+            assertThat(RouterService.isFollowUpConfirmation(yes)).as(yes).isTrue();
+        }
+        // 以确认词开头、但带了新内容的，要重新判断话题
+        for (String no : new String[]{"可以讲讲边际成本吗", "好的，帮我写封邮件", "行，那明天提醒我交电费", "可以吗", "好的谢谢，顺便问下汇率"}) {
+            assertThat(RouterService.isFollowUpConfirmation(no)).as(no).isFalse();
+        }
     }
 }

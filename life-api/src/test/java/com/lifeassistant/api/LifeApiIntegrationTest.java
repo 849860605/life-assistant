@@ -108,6 +108,8 @@ class LifeApiIntegrationTest {
     @Autowired
     PasswordCipher passwordCipher;
     @Autowired
+    com.lifeassistant.core.file.UploadCleaner uploadCleaner;
+    @Autowired
     JdbcTemplate jdbc;
     @Autowired
     UserService userService;
@@ -836,6 +838,27 @@ class LifeApiIntegrationTest {
         // 后台不能把注销的账号重新启用
         assertThat(call(admin, HttpMethod.POST, "/admin/api/v1/users/" + zoeId + "/status", Map.of("enabled", true))
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void unusedUploadsAreCleanedButReferencedOnesStay() throws Exception {
+        long aliceId = userService.findByUsername("alice").orElseThrow().getId();
+        String alice = loginAs("alice", "alice-pass-123");
+        String conversationId = body(call(alice, HttpMethod.POST, "/api/v1/conversations", Map.of())).path("data").path("id").asText();
+        String insert = "INSERT INTO t_upload (id, user_id, name, kind, size_bytes, storage_key, created_at) "
+                + "VALUES (?, ?, 'a.txt', 'TEXT', 1, ?, now() - interval '2 day')";
+        jdbc.update(insert, "up-unused", aliceId, "test/up-unused");
+        jdbc.update(insert, "up-in-chat", aliceId, "test/up-in-chat");
+        jdbc.update("INSERT INTO t_chat_message (conversation_id, role, content) VALUES (?, 'USER', ?)",
+                conversationId, "看看这个\n\n〔附件：a.txt｜up-in-chat〕\n内容〔附件结束〕");
+
+        uploadCleaner.clean();
+        assertThat(jdbc.queryForList("SELECT id FROM t_upload WHERE id LIKE 'up-%'", String.class)).containsExactly("up-in-chat");
+
+        // 对话删了，文件也就没人用了
+        assertThat(call(alice, HttpMethod.DELETE, "/api/v1/conversations/" + conversationId, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        uploadCleaner.clean();
+        assertThat(jdbc.queryForList("SELECT id FROM t_upload WHERE id LIKE 'up-%'", String.class)).isEmpty();
     }
 
     @Test

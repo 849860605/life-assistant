@@ -92,7 +92,14 @@ public class FlightTools {
             return Map.of("error", noCredit);
         }
         CardHub.Tracker progress = cards.track("机票比价 " + origin + " → " + destination);
-        Map<String, Object> out = compare(origin, destination, date, MAX_FLIGHTS, null, progress);
+        Map<String, Object> out = null;
+        try {
+            out = compare(origin, destination, date, MAX_FLIGHTS, null, progress);
+        } finally {
+            // 一班都没查到（出错或异常）时这一轮的比价积分会退回
+            billing.compareFinished(out != null && !out.containsKey("error")
+                    && out.get("flights") instanceof List<?> l && !l.isEmpty());
+        }
         progress.finish(out.containsKey("error") ? "没查成：" + out.get("error")
                 : "比价完成，找到 " + ((List<?>) out.get("flights")).size() + " 个航班");
         @SuppressWarnings("unchecked")

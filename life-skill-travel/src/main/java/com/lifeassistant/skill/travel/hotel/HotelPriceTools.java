@@ -102,8 +102,14 @@ public class HotelPriceTools {
         }
 
         CardHub.Tracker progress = cards.track("查询酒店并比价");
-        Map<String, Object> response = findAndCompare(place, placeType, city, checkIn, checkOut, maxPrice, minStar, count,
-                needs, progress);
+        Map<String, Object> response = null;
+        try {
+            response = findAndCompare(place, placeType, city, checkIn, checkOut, maxPrice, minStar, count, needs, progress);
+        } finally {
+            // 没查到任何酒店（出错或异常）时这一轮的比价积分会退回
+            billing.compareFinished(response != null && !response.containsKey("error")
+                    && response.get("results") instanceof List<?> l && !l.isEmpty());
+        }
         progress.finish(response.containsKey("error") ? "没查成：" + response.get("error")
                 : "比价完成，按口碑选出 " + ((List<?>) response.get("results")).size() + " 家");
         return response;

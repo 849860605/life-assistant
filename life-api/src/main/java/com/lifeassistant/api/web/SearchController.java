@@ -23,7 +23,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * 比价查询接口：机票、酒店、餐厅页面上直接查，不经过对话。和助手用的是同一套多平台查询，查一次十几秒到一分钟。
@@ -61,8 +64,9 @@ public class SearchController {
                                                     @RequestParam(required = false) String cabin,
                                                     @RequestParam(defaultValue = "false") boolean refresh) {
         String c = cabin == null || !cabin.matches("(?i)ECONOMY|BUSINESS|FIRST") ? null : cabin.toUpperCase();
-        charge("flight", origin.trim(), destination.trim(), date.trim());
-        return ApiResponse.ok(flightTools.search(origin, destination, date, c, limits.refresh(refresh)));
+        return ApiResponse.ok(charged(() -> flightTools.search(origin, destination, date, c, limits.refresh(refresh)),
+                r -> !r.containsKey("error") && r.get("flights") instanceof List<?> l && !l.isEmpty(),
+                "flight", origin.trim(), destination.trim(), date.trim()));
     }
 
     /**
@@ -120,9 +124,10 @@ public class SearchController {
                                                    @RequestParam String checkIn, @RequestParam String checkOut,
                                                    @RequestParam(required = false) Double maxPrice) {
         boolean wholeCity = place == null || place.isBlank() || place.equals(city);
-        charge("hotel", city.trim(), wholeCity ? "" : place.trim(), checkIn.trim(), checkOut.trim());
-        return ApiResponse.ok(hotelPriceTools.findAndCompareHotels(wholeCity ? city : place + " " + city,
-                wholeCity ? "城市" : "景点", city, checkIn, checkOut, maxPrice, null, 5, null));
+        return ApiResponse.ok(charged(() -> hotelPriceTools.findAndCompareHotels(wholeCity ? city : place + " " + city,
+                        wholeCity ? "城市" : "景点", city, checkIn, checkOut, maxPrice, null, 5, null),
+                r -> !r.containsKey("error") && r.get("results") instanceof List<?> l && !l.isEmpty(),
+                "hotel", city.trim(), wholeCity ? "" : place.trim(), checkIn.trim(), checkOut.trim()));
     }
 
     /**
@@ -139,8 +144,9 @@ public class SearchController {
                                                            @RequestParam(required = false) Integer maxPrice,
                                                            @RequestParam(required = false) Integer radius,
                                                            @RequestParam(defaultValue = "false") boolean refresh) {
-        charge("hotel", city.trim(), near == null ? "" : near.trim(), checkIn.toString(), checkOut.toString());
-        return ApiResponse.ok(hotelSearch.search(city, near, checkIn, checkOut, type, stars, maxPrice, radius, limits.refresh(refresh)));
+        return ApiResponse.ok(charged(() -> hotelSearch.search(city, near, checkIn, checkOut, type, stars, maxPrice, radius,
+                        limits.refresh(refresh)), r -> r.hotels() != null && !r.hotels().isEmpty(),
+                "hotel", city.trim(), near == null ? "" : near.trim(), checkIn.toString(), checkOut.toString()));
     }
 
     /**
@@ -219,8 +225,44 @@ public class SearchController {
         return ApiResponse.ok(foodTools.findRestaurants(city, near, cuisine, maxPrice, null));
     }
 
-    /** 扣一次比价的积分：同一个人同样的查询 10 分钟内只扣一次；积分不够报 402（不去查）。 */
-    private void charge(String kind, String... parts) {
+    /**
+     * 扣一次比价的积分再去查：查的时候出错、或者什么都没查到（found 为 false），把积分退回，
+     * 并清掉"10 分钟内同样的查询不重复扣"的标记，下次再查照常扣。
+     */
+    private <T> T charged(Supplier<T> query, Predicate<T> found, String kind, String... parts) {
+        Paid paid = charge(kind, parts);
+        T result;
+        try {
+            result = query.get();
+        } catch (RuntimeException e) {
+            undo(paid);
+            throw e;
+        }
+        if (!found.test(result)) {
+            undo(paid);
+        }
+        return result;
+    }
+
+    /** 扣过的一次比价：charge 是扣费记录，key 是防重复扣的标记。 */
+    private record Paid(CreditService.Charge charge, String key) {
+    }
+
+    /** 退回一次比价的积分。 */
+    private void undo(Paid paid) {
+        if (paid == null) {
+            return;
+        }
+        credits.refund(paid.charge());
+        try {
+            redis.delete(paid.key());
+        } catch (Exception ignored) {
+            // 删不掉最多 10 分钟内这条查询不扣
+        }
+    }
+
+    /** 扣一次比价的积分：同一个人同样的查询 10 分钟内只扣一次（这时返回 null）；积分不够报 402（不去查）。 */
+    private Paid charge(String kind, String... parts) {
         long userId = authFacade.current().userId();
         String key = "credit:search:" + userId + ":" + kind + ":" + Integer.toHexString(String.join("|", parts).hashCode());
         Boolean first;
@@ -230,10 +272,10 @@ public class SearchController {
             first = true;
         }
         if (!Boolean.TRUE.equals(first)) {
-            return;
+            return null;
         }
         try {
-            credits.spend(userId, CreditService.COMPARE, kind + ":" + String.join(" ", parts), false);
+            return new Paid(credits.spend(userId, CreditService.COMPARE, kind + ":" + String.join(" ", parts), false), key);
         } catch (RuntimeException e) {
             try {
                 redis.delete(key);

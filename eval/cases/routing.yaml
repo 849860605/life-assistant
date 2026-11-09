@@ -280,3 +280,20 @@ cases:
     input: 明天深圳会下雨吗
     lastSkill: travel
     expectSkill: general
+  # 以确认词开头、但其实是新话题：不能因为上一轮在出游就沿用
+  - id: switch-confirm-then-question
+    input: 可以讲讲边际成本吗
+    lastSkill: travel
+    expectSkill: general
+  - id: switch-confirm-then-writing
+    input: 好的，帮我写封邮件
+    lastSkill: travel
+    expectSkill: general
+  - id: switch-writing-mid-trip
+    input: 先不说行程了，帮我把这段话改得正式一点
+    lastSkill: travel
+    expectSkill: general
+  - id: switch-back-to-trip
+    input: 回到刚才的行程，第二天能不能轻松点
+    lastSkill: general
+    expectSkill: travel

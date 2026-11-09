@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lifeassistant.core.audit.ToolCallLogMapper;
 import com.lifeassistant.core.auth.AuthFacade;
 import com.lifeassistant.core.card.CardHub;
+import com.lifeassistant.common.error.BizException;
+import com.lifeassistant.common.error.ErrorCode;
 import com.lifeassistant.core.conversation.ChatMessageEntity;
 import com.lifeassistant.core.conversation.Conversation;
+import com.lifeassistant.core.conversation.ConversationLocks;
 import com.lifeassistant.core.conversation.ConversationService;
 import com.lifeassistant.core.file.UploadService;
 import com.lifeassistant.core.limit.RateLimiter;
@@ -60,6 +63,7 @@ public class ConversationController {
     private final MembershipService membership;
     private final AccountReplies accountReplies;
     private final RateLimiter limiter;
+    private final ConversationLocks locks;
 
     /** 单纯问积分的消息每人每天最多免费答多少次，超过就照常走模型、照常扣（防止拿它刷库） */
     static final int FREE_ACCOUNT_ANSWERS_PER_DAY = 30;
@@ -123,6 +127,21 @@ public class ConversationController {
         // 先校验会话是不是自己的、附件能不能用，都没问题了才扣积分
         conversationService.getOwned(ctx, id);
         String input = uploadService.compose(ctx, request.content(), request.files());
+        // 同一个会话同时只能有一轮在回答（两个标签页同时发时），在扣积分、重置本轮状态之前占住
+        Long lock = locks.tryAcquire(id);
+        if (lock == null) {
+            throw new BizException(ErrorCode.CONFLICT, "上一条还在回答，等它说完再发；要补充的话可以在回答过程中直接补充");
+        }
+        try {
+            return answer(ctx, id, input, request).doFinally(signal -> locks.release(id, lock));
+        } catch (RuntimeException e) {
+            locks.release(id, lock);
+            throw e;
+        }
+    }
+
+    /** 占住会话以后的部分：问积分直接答，其他的扣积分、开始新的一轮、交给助手。 */
+    private Flux<ServerSentEvent<ChatEvent>> answer(UserCtx ctx, String id, String input, SendMessageRequest request) {
         boolean chip = Boolean.TRUE.equals(request.chip());
         boolean noFiles = request.files() == null || request.files().isEmpty();
         // 单纯问自己积分（还有多少、花哪了、多少钱、怎么买）：按模板答，不扣积分、不进模型、不占会员每天的次数，积分是 0 也能问

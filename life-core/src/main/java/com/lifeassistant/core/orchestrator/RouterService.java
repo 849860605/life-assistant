@@ -23,9 +23,12 @@ import java.util.stream.Collectors;
 @Service
 public class RouterService {
 
-    /** 简短确认的开头词，配合长度上限使用 */
-    private static final Pattern FOLLOW_UP = Pattern.compile(
-            "^(可以|好的?|行|嗯|ok|OK|确认|确定|没问题|就这样|就按|按这个|同意|对的?|是的|保存|存|都存|只存|记录|记一下|记下|帮我记|帮我存)");
+    /** 确认用的词：整句话只能由这些词（可带"吧""啊"和标点）组成，"可以讲讲边际成本吗""好的，帮我写封邮件"这种带了新内容的不算 */
+    private static final String CONFIRM_WORD = "(?:可以|好的?|好嘞|行|嗯+|ok|okay|确认|确定|没问题|没错|同意|对的?|是的|就这样|就按这个来?|按这个来?"
+            + "|就这个|就它|就这家|就订这家|这一?版|保存|存一?下?|都存|全存|全都存|都保存|只存(?:行程|日程|这个|这一?版)"
+            + "|记录一?下?|记一?下|记下来?|帮我记一?下?|帮我存一?下?)";
+    private static final Pattern CONFIRM_ONLY = Pattern.compile(
+            "^(?:" + CONFIRM_WORD + "(?:吧|啊|呀|的|了|啦|哈)?[，,。.!！~～、\\s]*)+$", Pattern.CASE_INSENSITIVE);
 
     private final ChatModelRegistry chatModels;
     private final SkillRegistry skillRegistry;
@@ -88,15 +91,16 @@ public class RouterService {
     }
 
     /**
-     * 是不是对上一轮方案的简短确认（可以、好的、记录一下、都存……）。这类回复离开上下文看不出领域，
+     * 是不是对上一轮方案的纯确认（可以、好的、记录一下、可以，都存……）。这类回复离开上下文看不出领域，
      * 交给模型容易被分到通用技能，结果只记成记忆、没保存行程，所以直接按规则沿用上一轮技能。
+     * 只认整句都是确认语的；带了别的内容（"可以讲讲边际成本吗"）交给模型重新判断，模型提示词里也有上一轮技能。
      */
     static boolean isFollowUpConfirmation(String input) {
         if (input == null) {
             return false;
         }
         String text = input.trim();
-        return text.length() <= 12 && FOLLOW_UP.matcher(text).find();
+        return text.length() <= 20 && CONFIRM_ONLY.matcher(text).matches();
     }
 
     /** 兜底：上一轮技能仍存在就沿用，否则交给通用技能。 */
