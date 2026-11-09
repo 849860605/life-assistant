@@ -18,7 +18,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 会话记忆：消息全量保存在 t_chat_message，给模型时只取最近 N 条。
+ * 会话记忆：消息全量保存在 t_chat_message，给模型时只取最近 N 条，而且总字数不超过 MAX_CHARS（行程、比价这类长回答
+ * 几条就很长），超出的从最早的开始丢，至少留最近 MIN_KEEP 条。丢掉的部分由 ConversationSummarizer 压缩成摘要。
  * <p>
  * 没用 Spring AI 的 MessageWindowChatMemory：它每次会用窗口内的消息覆盖整个会话，
  * 超出窗口的历史会被删掉，而我们要保留全部历史给前端展示。
@@ -48,13 +49,35 @@ public class PersistentChatMemory implements ChatMemory {
         }
     }
 
-    /** 取最近 life.models.memory-window 条消息给模型。 */
+    /** 给模型的最近原文最多这么多字 */
+    static final int MAX_CHARS = 16000;
+    /** 再长也至少留最近几条 */
+    static final int MIN_KEEP = 4;
+
+    /** 取给模型的最近原文（见类注释）。 */
     @Override
     public List<Message> get(String conversationId) {
-        return chatMessageMapper.selectRecent(conversationId, properties.getModels().getMemoryWindow()).stream()
+        return recent(conversationId).stream()
                 .map(this::toMessage)
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    /** 给模型看的最近几条原文（按时间正序）：最多 memory-window 条、总字数不超过 MAX_CHARS。 */
+    public List<ChatMessageEntity> recent(String conversationId) {
+        return trim(chatMessageMapper.selectRecent(conversationId, properties.getModels().getMemoryWindow()));
+    }
+
+    /** 从最早的开始丢，直到总字数不超过 MAX_CHARS，至少留 MIN_KEEP 条。 */
+    static List<ChatMessageEntity> trim(List<ChatMessageEntity> messages) {
+        int total = messages.stream().mapToInt(m -> m.getContent() == null ? 0 : m.getContent().length()).sum();
+        int from = 0;
+        while (total > MAX_CHARS && messages.size() - from > MIN_KEEP) {
+            String content = messages.get(from).getContent();
+            total -= content == null ? 0 : content.length();
+            from++;
+        }
+        return messages.subList(from, messages.size());
     }
 
     /** 删除会话的全部消息。 */

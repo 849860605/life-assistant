@@ -940,17 +940,7 @@ public class TripEditor {
                 throw new BizException(ErrorCode.BAD_REQUEST, "这天" + meal.label + "时间（" + meal.from + "–" + meal.to
                         + "）都排满了，先删掉或缩短一项，或者换掉已有的安排");
             }
-            // 空档里尽量靠近平常吃饭的时间，放不下就从空档开头开始
-            LocalTime latest = gap[1].minusMinutes(meal.minutes);
-            LocalTime begin = latest.isBefore(gap[0]) ? gap[0] : meal.usual.isBefore(gap[0]) ? gap[0]
-                    : meal.usual.isAfter(latest) ? latest : meal.usual;
-            gap = new LocalTime[]{begin, gap[1]};
-            LocalTime end = gap[1].isAfter(gap[0].plusMinutes(meal.minutes)) ? gap[0].plusMinutes(meal.minutes) : gap[1];
-            int next = items.stream().map(i -> i.id().replaceAll(".*-", "")).filter(s -> s.matches("\\d+"))
-                    .mapToInt(Integer::parseInt).max().orElse(0) + 1;
-            fresh = new Itinerary.Item("d" + (dayIndex + 1) + "-" + next, gap[0].toString(), end.toString(), "FOOD",
-                    place.name(), place.address(), place.note(), place.cost(), null, null, place.poiId(), place.lng(),
-                    place.lat(), place.photo(), place.rating());
+            fresh = mealItem(items, dayIndex, meal, mealTime(gap, meal), place);
             items.add(fresh);
             items.sort(Comparator.comparing(i -> i.start() == null ? "99:99" : i.start()));
         }
@@ -973,6 +963,117 @@ public class TripEditor {
                 prevName, nextName, foodCost(before), foodCost(after), impacts, mealNotes(items, at, old, fresh,
                         itinerary.stays(), day.date()));
     }
+
+    /** 空档里挑吃饭的开始、结束时间：尽量靠近平常吃饭的时间，放不下就从空档开头开始。 */
+    static LocalTime[] mealTime(LocalTime[] gap, Meal meal) {
+        LocalTime latest = gap[1].minusMinutes(meal.minutes);
+        LocalTime begin = latest.isBefore(gap[0]) ? gap[0] : meal.usual.isBefore(gap[0]) ? gap[0]
+                : meal.usual.isAfter(latest) ? latest : meal.usual;
+        LocalTime end = gap[1].isAfter(begin.plusMinutes(meal.minutes)) ? begin.plusMinutes(meal.minutes) : gap[1];
+        return new LocalTime[]{begin, end};
+    }
+
+    /** 新的一项吃饭安排，id 接着当天已有的编号往下排。 */
+    private static Itinerary.Item mealItem(List<Itinerary.Item> items, int dayIndex, Meal meal, LocalTime[] time,
+                                           PlacePick place) {
+        int next = items.stream().map(i -> i.id().replaceAll(".*-", "")).filter(s -> s.matches("\\d+"))
+                .mapToInt(Integer::parseInt).max().orElse(0) + 1;
+        return new Itinerary.Item("d" + (dayIndex + 1) + "-" + next, time[0].toString(), time[1].toString(), "FOOD",
+                place.name(), place.address(), place.note(), place.cost(), null, null, place.poiId(), place.lng(),
+                place.lat(), place.photo(), place.rating());
+    }
+
+    /** 给某一顿挑一家餐厅（自动补三餐用）；返回 null 表示这一顿不补。 */
+    @FunctionalInterface
+    public interface MealPicker {
+        PlacePick pick(TripService.TripDetail detail, Itinerary itinerary, int dayIndex, Meal meal);
+    }
+
+    /**
+     * AI 生成行程后补三餐：先补坐标，再把"人在目的地、有空档、还没安排吃饭"的早午晚餐用 picker 挑的餐厅补上，
+     * 原地改这个版本（不算新版本）。这个版本已经不是当前版本（用户又改过）就不补。返回补了几顿。
+     */
+    public int fillMeals(long tripId, int version, MealPicker picker) {
+        enrich(tripId, version, null);
+        return locked(tripId, () -> {
+            TripService.TripDetail detail = tripService.getInternal(tripId, version);
+            if (detail == null || detail.trip().getCurrentVer() == null || detail.trip().getCurrentVer() != version) {
+                return 0;
+            }
+            Itinerary itinerary = parse(detail.version().getItinerary());
+            if (itinerary == null || itinerary.days() == null) {
+                return 0;
+            }
+            String city = detail.trip().getDestination();
+            int added = 0;
+            for (int d = 0; d < itinerary.days().size(); d++) {
+                Itinerary.Day day = itinerary.days().get(d);
+                List<Itinerary.Item> items = new ArrayList<>(day.items());
+                // 前一晚住在目的地（入住在今天之前、退房不早于今天）才补早餐
+                boolean sleptHere = itinerary.stays() != null && itinerary.stays().stream()
+                        .anyMatch(st -> st.covers(day.date()) && !day.date().equals(st.checkIn()));
+                boolean changed = false;
+                for (Meal meal : Meal.values()) {
+                    LocalTime[] gap = items.size() >= MAX_ITEMS_PER_DAY ? null : mealGap(items, meal, sleptHere);
+                    if (gap == null) {
+                        continue;
+                    }
+                    Itinerary current = withDay(itinerary, d, new Itinerary.Day(day.date(), day.theme(), List.copyOf(items), day.legs()));
+                    PlacePick place = picker.pick(detail, current, d, meal);
+                    if (place == null) {
+                        continue;
+                    }
+                    items.add(mealItem(items, d, meal, mealTime(gap, meal), clean(place)));
+                    items.sort(Comparator.comparing(i -> i.start() == null ? "99:99" : i.start()));
+                    changed = true;
+                    added++;
+                }
+                if (changed) {
+                    itinerary = withDay(itinerary, d, geo.relink(new Itinerary.Day(day.date(), day.theme(), items), city,
+                            itinerary.stays()));
+                }
+            }
+            if (added > 0) {
+                tripService.updateItinerary(tripId, version, json(itinerary), itinerary.toMarkdown());
+            }
+            return added;
+        });
+    }
+
+    /**
+     * 这一顿要不要补、补在哪个空档：已经有吃饭安排的不补；早餐只在前一晚住在目的地时补；
+     * 当天先坐飞机火车到的，到了 30 分钟后才算在目的地；最后要坐飞机（火车）走的，起飞前 2 小时（开车前 1 小时）就不算了。
+     * 在这段时间和饭点窗口的交集里找至少 45 分钟的空档，找不到返回 null（比如中午整段在爬山）。
+     */
+    static LocalTime[] mealGap(List<Itinerary.Item> items, Meal meal, boolean sleptHere) {
+        if (items.stream().anyMatch(meal::holds) || meal == Meal.BREAKFAST && !sleptHere) {
+            return null;
+        }
+        List<Itinerary.Item> timed = items.stream().filter(i -> i.start() != null)
+                .sorted(Comparator.comparing(Itinerary.Item::start)).toList();
+        LocalTime from = meal.from;
+        LocalTime to = meal.to;
+        int first = 0;
+        while (first < timed.size() && "TRANSPORT".equals(timed.get(first).type())) {
+            Itinerary.Item t = timed.get(first);
+            LocalTime arrive = (t.end() != null ? time(t.end()) : time(t.start()).plusMinutes(60)).plusMinutes(30);
+            if (arrive.isAfter(from)) {
+                from = arrive;
+            }
+            first++;
+        }
+        for (int last = timed.size() - 1; last >= first && "TRANSPORT".equals(timed.get(last).type()); last--) {
+            Itinerary.Item t = timed.get(last);
+            LocalTime leave = time(t.start()).minusMinutes(FLIGHT.matcher(t.name()).find() ? 120 : 60);
+            if (leave.isBefore(to)) {
+                to = leave;
+            }
+        }
+        return from.isBefore(to) ? gap(items, from, to, Math.min(45, meal.minutes)) : null;
+    }
+
+    /** 交通项的名称像是坐飞机（航班号、机场、飞机） */
+    private static final java.util.regex.Pattern FLIGHT = java.util.regex.Pattern.compile("航班|飞机|机场|✈|\\b[A-Z0-9]{2}\\d{3,4}\\b");
 
     /**
      * 路程合计没覆盖到的地方：换的餐厅离原来那家远、前后挨着的交通安排没跟着改、吃完是当天最后一个有坐标的地方

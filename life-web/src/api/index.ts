@@ -78,6 +78,11 @@ export const api = {
   renameConversation: (id: string, title: string) => request<Conversation>("PUT", `/api/v1/conversations/${id}`, { title }),
   createConversation: () => request<Conversation>("POST", "/api/v1/conversations"),
   deleteConversation: (id: string) => request<void>("DELETE", `/api/v1/conversations/${id}`),
+  /** 星络以为现在在聊什么：正在做的事和已知条件（输入框上方的"正在聊"标签） */
+  conversationState: (id: string) =>
+    request<{ task: string | null; items: { key: string; label: string; value: string }[] }>("GET", `/api/v1/conversations/${id}/state`),
+  /** 清掉当前话题，下一句当新话题 */
+  clearConversationState: (id: string) => request<void>("DELETE", `/api/v1/conversations/${id}/state`),
   brief: () => request<Brief>("GET", "/api/v1/brief"),
   today: (city: string) => request<TodayAgenda>("GET", "/api/v1/home/today" + qs({ city })),
   homeAddress: () => request<{ address: string | null }>("GET", "/api/v1/home/address"),

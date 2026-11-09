@@ -9,6 +9,7 @@ import com.lifeassistant.core.platform.CtripWendaoClient;
 import com.lifeassistant.core.platform.MeituanHtClient;
 import com.lifeassistant.core.search.BochaSearchProvider;
 import com.lifeassistant.core.weather.QWeatherProvider;
+import com.lifeassistant.skill.travel.flight.VariflightClient;
 import com.lifeassistant.skill.travel.platform.FliggyCli;
 import com.lifeassistant.skill.travel.platform.TuniuClient;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ class IntegrationTester {
     private final AmapPlaceService amap;
     private final QWeatherProvider qweather;
     private final BochaSearchProvider bocha;
+    private final VariflightClient variflight;
     private final RestClient.Builder externalRestClientBuilder;
 
     /** 测试结果：ok 是否测通，ms 耗时，message 给管理员看的一句话。 */
@@ -98,6 +100,10 @@ class IntegrationTester {
             case "bocha" -> {
                 require(bocha.available(), "没有 API Key");
                 yield "搜到 " + bocha.search("北京天气", List.of(), 1, false).size() + " 条结果";
+            }
+            case "variflight" -> {
+                require(variflight.available(), "没有 API Key");
+                yield variflight.ping();
             }
             case "bark" -> {
                 String server = settings.value("bark", "server");

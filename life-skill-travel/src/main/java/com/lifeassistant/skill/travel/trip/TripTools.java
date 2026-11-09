@@ -42,6 +42,7 @@ public class TripTools {
 
     private final TripService tripService;
     private final TripEditor tripEditor;
+    private final TripMeals tripMeals;
     private final HotelQuoteBook quoteBook;
     private final CardHub cards;
     private final ObjectMapper objectMapper;
@@ -303,7 +304,8 @@ public class TripTools {
         Trip trip = detail.trip();
         tripService.setOrigin(trip.getId(), origin);
         billing.tripSaved(trip.getId(), tripId == null);
-        tripEditor.ensureGeoLater(trip.getId(), detail.version().getVersion());
+        // 后台补坐标，再把没安排的早午晚餐按顺路补上
+        tripMeals.fillLater(ToolContexts.user(toolContext), trip.getId(), detail.version().getVersion());
         priceCheck.start(ToolContexts.user(toolContext), trip.getId(), prepared.targets());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("tripId", trip.getId());

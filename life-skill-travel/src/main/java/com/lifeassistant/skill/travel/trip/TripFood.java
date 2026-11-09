@@ -117,6 +117,28 @@ public class TripFood {
         return find(ctx, detail, itinerary, dayIndex, query, true, text.trim());
     }
 
+    /**
+     * 自动补三餐用：这一顿按前后安排顺路、评分最高的一家（早餐搜"早餐"，午餐晚餐优先本地特色）；
+     * 没找到或高德出错返回 null，这一顿就不补。
+     */
+    TripEditor.PlacePick best(UserCtx ctx, TripService.TripDetail detail, Itinerary itinerary, int dayIndex,
+                              TripEditor.Meal meal) {
+        boolean breakfast = meal == TripEditor.Meal.BREAKFAST;
+        try {
+            FoodResult result = find(ctx, detail, itinerary, dayIndex,
+                    new FoodQuery(null, meal, breakfast ? "早餐" : null, null, null, false, !breakfast), false, null);
+            if (result.places().isEmpty()) {
+                return null;
+            }
+            AmapPlaceService.Place p = result.places().get(0).place();
+            return new TripEditor.PlacePick(p.name(), p.id(), p.address(), p.lng(), p.lat(), p.photo(), p.rating(),
+                    p.cost(), "FOOD", "顺路推荐，不合适可以点换");
+        } catch (RuntimeException e) {
+            log.info("自动补第 {} 天{}没找到餐厅：{}", dayIndex + 1, meal.label, e.getMessage());
+            return null;
+        }
+    }
+
     private FoodResult find(UserCtx ctx, TripService.TripDetail detail, Itinerary itinerary, int dayIndex,
                             FoodQuery query, boolean route, String asked) {
         if (!places.available()) {

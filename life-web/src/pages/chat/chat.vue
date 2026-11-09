@@ -122,6 +122,12 @@
       </scroll-view>
 
       <view class="composer">
+        <!-- 星络以为现在在聊什么：没说的地点、天数按这里的来；点 × 换个话题 -->
+        <view v-if="topicText" class="topic" :title="topic?.task || ''">
+          <text class="topic-label">正在聊</text>
+          <text class="topic-text">{{ topicText }}</text>
+          <view class="topic-x" title="换个话题" @click="clearTopic"><Icon name="close" :size="11" color="var(--muted)" /></view>
+        </view>
         <view class="composer-box">
           <view v-if="pending.length" class="att-list">
             <view v-for="(a, i) in pending" :key="a.key" class="att" :class="a.state">
@@ -404,10 +410,50 @@ const sidebar = ref<InstanceType<typeof ConvSidebar> | null>(null);
 watch(input, (v) => saveDraft("chat", v));
 // 当前会话写进地址栏：刷新还在这个会话；点"问星络"或 Logo 打开的是不带 id 的首页
 watch(currentId, (id) => {
+  loadTopic();
   // #ifdef H5
   history.replaceState(history.state, "", id ? `#/pages/chat/chat?id=${id}` : "#/pages/chat/chat");
   // #endif
 });
+
+/** 当前话题（后端的对话状态）：正在做的事和已知条件 */
+const topic = ref<{ task: string | null; items: { key: string; label: string; value: string }[] } | null>(null);
+
+/** 标签上的字：已知条件连起来（信阳 · 4天 · 2人），没有条件时显示正在做的事 */
+const topicText = computed(() => {
+  const t = topic.value;
+  if (!t) return "";
+  const unit: Record<string, (v: string) => string> = {
+    days: (v) => (/^\d+$/.test(v) ? `${v}天` : v),
+    people: (v) => (/^\d+$/.test(v) ? `${v}人` : v),
+    budget: (v) => (/^\d+$/.test(v) ? `预算¥${v}` : v),
+    origin: (v) => `从${v}出发`,
+  };
+  const parts = t.items.map((i) => (unit[i.key] ? unit[i.key](i.value) : i.value));
+  return parts.length ? parts.join(" · ") : t.task || "";
+});
+
+/** 读当前会话的话题；新对话没有 */
+async function loadTopic() {
+  const id = currentId.value;
+  if (!id) {
+    topic.value = null;
+    return;
+  }
+  try {
+    const t = await api.conversationState(id);
+    if (id === currentId.value) topic.value = t;
+  } catch {
+    // 读不到不显示，不影响聊天
+  }
+}
+
+/** 点了 ×：清掉话题，下一句当新话题 */
+async function clearTopic() {
+  const id = currentId.value;
+  topic.value = null;
+  if (id) await api.clearConversationState(id).catch(showError);
+}
 
 /** 方案或行程出来后，回答下面固定给的几种调整，点了放进输入框补充后再发 */
 const REFINES = [
@@ -647,6 +693,8 @@ async function send(raw: string, files: Attached[] = [], chip = false) {
       if (event.type === "route") {
         answer.skillId = event.skillId;
         answer.skillName = event.skillName;
+        // 路由时已经更新了话题，马上刷新标签
+        loadTopic();
       } else if (event.type === "delta") {
         answer.text += event.text || "";
         answer.status = "streaming";
@@ -690,6 +738,7 @@ async function send(raw: string, files: Attached[] = [], chip = false) {
     controller = null;
     scrollToBottom();
     loadConversations();
+    loadTopic();
     refreshCredits().then((after) => {
       if (before != null && after != null && before > after) answer.spent = before - after;
     });
@@ -985,6 +1034,10 @@ function openMember() {
 .bot-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .greet-tip { margin-top: 6px; color: var(--muted); }
 .msg.user { gap: 8px; align-items: flex-start; }
+.topic { max-width: 880px; box-sizing: border-box; margin: 0 auto 6px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.topic-label { flex-shrink: 0; color: var(--muted); }
+.topic-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.topic-x { flex-shrink: 0; display: flex; padding: 4px; cursor: pointer; }
 .composer-box { max-width: 880px; box-sizing: border-box; margin: 0 auto; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 8px; background: var(--surface); }
 .composer-box .composer-input { border: none; background: transparent; padding: 2px 0; width: 100%; }
 .answer-actions { display: flex; align-items: center; gap: 6px; margin-top: -2px; }

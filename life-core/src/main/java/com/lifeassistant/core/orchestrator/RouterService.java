@@ -2,6 +2,7 @@ package com.lifeassistant.core.orchestrator;
 
 import com.lifeassistant.core.audit.UsageRecorder;
 import com.lifeassistant.core.config.LifeProperties;
+import com.lifeassistant.core.conversation.ConversationState;
 import com.lifeassistant.core.llm.ChatModelRegistry;
 import com.lifeassistant.core.llm.ModelSpec;
 import com.lifeassistant.core.skill.GeneralSkill;
@@ -46,11 +47,29 @@ public class RouterService {
     /**
      * 路由结果，模型按这个结构输出 JSON。scenes 是分了场景的技能这一轮要用的场景（可多个）；
      * 为 null 表示沿用上一轮的场景，为空表示拿不准、全部带上。
+     * relation、task、slots 是这一轮对话状态的变化（见 ConversationState）：和当前状态的关系、新的事、这句话新说出的条件。
      */
-    public record RouteDecision(String skillId, String reason, List<String> scenes) {
+    public record RouteDecision(String skillId, String reason, List<String> scenes, String relation, String task,
+                                java.util.Map<String, String> slots) {
 
         public RouteDecision(String skillId, String reason) {
-            this(skillId, reason, null);
+            this(skillId, reason, null, ConversationState.Relation.CONTINUE.name(), null, null);
+        }
+
+        public RouteDecision(String skillId, String reason, List<String> scenes) {
+            this(skillId, reason, scenes, ConversationState.Relation.CONTINUE.name(), null, null);
+        }
+
+        /** 这一轮对话状态的变化；relation 不认识时按接着说处理。 */
+        public ConversationState.Update update() {
+            ConversationState.Relation r;
+            try {
+                r = relation == null ? ConversationState.Relation.CONTINUE
+                        : ConversationState.Relation.valueOf(relation.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                r = ConversationState.Relation.CONTINUE;
+            }
+            return new ConversationState.Update(r, task, slots);
         }
     }
 
@@ -60,13 +79,18 @@ public class RouterService {
      * @param lastSkillId 上一轮的技能，用户追问时（"那周日呢"）通常沿用
      */
     public RouteDecision route(String input, String lastSkillId, Long userId, String conversationId) {
+        return route(input, lastSkillId, ConversationState.EMPTY, userId, conversationId);
+    }
+
+    /** 同上，带着当前对话状态判断：接着当前的事说就用状态里的技能，新说出的条件一起提取出来。 */
+    public RouteDecision route(String input, String lastSkillId, ConversationState state, Long userId, String conversationId) {
         if (isFollowUpConfirmation(input) && lastSkillId != null && skillRegistry.contains(lastSkillId)) {
             return new RouteDecision(lastSkillId, "确认上一轮的方案，沿用上一轮技能");
         }
         try {
             ModelSpec model = chatModels.resolve(chatModels.models().getRouter());
             ResponseEntity<ChatResponse, RouteDecision> response = chatModels.quickClient(model).prompt()
-                    .system(systemPrompt(lastSkillId))
+                    .system(systemPrompt(lastSkillId, state))
                     .user(input)
                     .options(ChatModelRegistry.options(model, 0.0))
                     .call()
@@ -83,7 +107,8 @@ public class RouterService {
             java.util.Map<String, String> known = skillRegistry.get(decision.skillId()).scenes();
             List<String> scenes = decision.scenes() == null ? List.of()
                     : decision.scenes().stream().filter(known::containsKey).distinct().toList();
-            return new RouteDecision(decision.skillId(), decision.reason(), scenes);
+            return new RouteDecision(decision.skillId(), decision.reason(), scenes, decision.relation(), decision.task(),
+                    decision.slots());
         } catch (RuntimeException e) {
             log.warn("路由失败，使用兜底技能：{}", e.getMessage());
             return fallback(lastSkillId, "路由失败");
@@ -110,7 +135,7 @@ public class RouterService {
     }
 
     /** 拼路由提示词：列出所有技能的说明和示例问法，并带上上一轮技能以便追问时沿用。 */
-    private String systemPrompt(String lastSkillId) {
+    private String systemPrompt(String lastSkillId, ConversationState state) {
         String skills = skillRegistry.all().stream()
                 .map(LifeSkill.class::cast)
                 .map(s -> "- %s：%s。例如：%s".formatted(s.id(), s.description(), String.join("；", s.routingExamples()))
@@ -123,7 +148,11 @@ public class RouterService {
                 %s
 
                 上一轮使用的技能：%s。
+                当前对话状态（前面的对话正在做的事和已经定下的条件）：
+                %s
                 判断规则（按顺序）：
+                0. 这句话只是追问、补充或确认当前状态里的那件事（没开始新的事），用状态里的技能；
+                   开始了新的事（比如从问美食变成问"玩几天怎么安排"），按下面的规则选技能，地点等条件沿用状态。
                 1. 追问或补充上一轮的内容（"那周日呢""换个便宜点的""回程呢""第二家有含早的吗"），沿用上一轮的技能。
                 2. 认可、保存或记录上一轮的方案（"可以""记录一下""都存"），沿用上一轮的技能。
                 3. 话题换了就按新话题判断，不要因为上一轮是某个技能就沿用。
@@ -131,13 +160,25 @@ public class RouterService {
                    选定上一轮推荐的餐厅并约时间（"就这家，周六晚上去"）归美食。
                 5. 告诉助手关于自己的长期信息并要求记住或忘掉（忌口、伤病、家人），归通用。
                 6. 只问天气、不涉及出行安排，归通用；为出行、爬山问天气或问适不适合去，归出游。
-                7. 订机票、酒店，问交通路线、景点和攻略，都归出游。
+                7. 订机票、酒店，问交通路线、景点和攻略，问"玩几天推荐什么""几天怎么安排"，都归出游。
                 8. 找餐厅、吃什么、问某家店怎么样，归美食；规划行程时顺带安排吃饭归出游，
                    上一轮在出游里追问"附近有什么好吃的"按规则 1 沿用出游。
                 选的技能有场景时，scenes 填这句话要用到的场景 id：一件事一个场景，几件相关的事可以多选
                 （比如规划爬山行程选 plan 和 hiking，规划时顺便比价选 plan 和 query）；拿不准就留空数组，会全部带上。
                 追问、确认上一轮时，scenes 填上一轮那件事的场景。
+                另外输出这句话和当前对话状态的关系 relation（四选一）：
+                - CONTINUE：接着当前的事说，包括追问、补充或改条件（"那杭州呢""换成周日"）、换个问法、确认；
+                - NEW：开始一件新的事（比如从找餐厅变成规划行程、从出游变成建提醒）；这句话没说的地点、日期等条件默认沿用当前状态；
+                - ASIDE：临时插问一件和当前的事无关的小事（问汇率、写段文字、问个常识），答完还会回到当前的事；
+                - RESET：用户明确说换个话题、不说这个了、重新开始。
+                没有当前状态时用 NEW。
+                task：relation 是 NEW 或 RESET 时，用 15 个字以内写这件事，带上地点（如"规划信阳4天行程""找信阳的餐厅"）；
+                CONTINUE 时事情有变化（比如换了地点）写新的，没变化留空；ASIDE 留空。
+                slots：只填这句话里新说出或改掉的条件，没说的不要填，不要从状态里抄，也不要从用户资料里猜：
+                place 目的地或所在地点，origin 出发地，dates 日期，days 天数，people 人数，budget 预算，prefs 偏好或忌口。
                 只输出 JSON，skillId 必须是上面列出的 id 之一，reason 用一句中文说明理由。"""
-                .formatted(skills, lastSkillId == null ? "无" : lastSkillId);
+                .formatted(skills, lastSkillId == null ? "无" : lastSkillId,
+                        state == null || state.describe() == null ? "无" : state.describe()
+                                + (state.skill() == null ? "" : "\n（用的技能：" + state.skill() + "）"));
     }
 }

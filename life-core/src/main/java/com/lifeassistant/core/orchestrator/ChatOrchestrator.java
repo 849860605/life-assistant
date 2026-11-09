@@ -48,6 +48,7 @@ public class ChatOrchestrator {
     private final CardHub cardHub;
     private final SuggestionService suggestionService;
     private final ChatMemory chatMemory;
+    private final com.lifeassistant.core.conversation.ConversationSummarizer summarizer;
 
     /**
      * 一轮回答最长多久：规划完整行程（查价、排路线、写方案）一般两三分钟，慢的时候五六分钟；
@@ -118,6 +119,8 @@ public class ChatOrchestrator {
                                     : Flux.just(ChatEvent.suggestions(chips), ChatEvent.done());
                         }))
                 .transform(flux -> withDeadline(flux, TURN_TIMEOUT))
+                // 回答完在后台看看要不要把窗口外的旧消息压缩成摘要
+                .doOnComplete(() -> summarizer.later(ctx.userId(), conversationId))
                 .onErrorResume(e -> {
                     log.error("对话 {} 出错", conversationId, e);
                     String message = e instanceof BizException biz ? biz.getMessage() : "这次回答出错了，请稍后再试";

@@ -10,6 +10,8 @@ import com.alibaba.cloud.ai.graph.checkpoint.savers.MemorySaver;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.postgresql.CreateOption;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.postgresql.PostgresSaver;
 import com.alibaba.cloud.ai.graph.exception.GraphStateException;
+import com.lifeassistant.core.conversation.ConversationState;
+import com.lifeassistant.core.conversation.ConversationStateService;
 import com.lifeassistant.common.auth.UserCtx;
 import com.lifeassistant.core.config.LifeProperties;
 import com.lifeassistant.core.skill.SkillRegistry;
@@ -67,7 +69,9 @@ public class LifeGraphConfig {
     /** 组装并编译 START → route → skill → END 的编排图，所有状态键都用覆盖（REPLACE）策略。 */
     @Bean
     public CompiledGraph lifeGraph(RouterService routerService, SkillRunner skillRunner, SkillRegistry skillRegistry,
-                                   BaseCheckpointSaver graphCheckpointSaver) throws GraphStateException {
+                                   BaseCheckpointSaver graphCheckpointSaver,
+                                   ConversationStateService conversationStates)
+            throws GraphStateException {
         StateGraph graph = new StateGraph("life", () -> {
             Map<String, KeyStrategy> strategies = new HashMap<>();
             for (String key : Set.of(INPUT, USER_ID, SPACE_ID, CONVERSATION_ID, SKILL_ID, SCENES, ANSWER, FOLLOW_UP, "messages")) {
@@ -81,11 +85,19 @@ public class LifeGraphConfig {
             if (state.value(FOLLOW_UP, Boolean.class).orElse(false) && last != null && skillRegistry.contains(last)) {
                 return Map.of(SKILL_ID, last);
             }
+            // 带着对话状态路由（正在做什么事、已知条件），路由完把这一轮的变化合并进状态，技能执行时按新状态理解这句话
+            String conversationId = state.value(CONVERSATION_ID, "");
+            ConversationState current = conversationStates.get(conversationId);
             RouterService.RouteDecision decision = routerService.route(
                     state.value(INPUT, ""),
                     state.value(SKILL_ID, String.class).orElse(null),
+                    current,
                     userCtx(state.data()).userId(),
-                    state.value(CONVERSATION_ID, ""));
+                    conversationId);
+            ConversationState next = current.merge(decision.update(), decision.skillId());
+            if (!next.equals(current)) {
+                conversationStates.save(conversationId, next);
+            }
             // scenes 为 null（确认上一轮、路由失败）时沿用上一轮的场景；换了技能就从全部开始
             if (decision.scenes() == null) {
                 return decision.skillId().equals(last) ? Map.of(SKILL_ID, decision.skillId())

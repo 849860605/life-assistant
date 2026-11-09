@@ -12,6 +12,8 @@ import com.lifeassistant.core.conversation.ChatMessageEntity;
 import com.lifeassistant.core.conversation.Conversation;
 import com.lifeassistant.core.conversation.ConversationLocks;
 import com.lifeassistant.core.conversation.ConversationService;
+import com.lifeassistant.core.conversation.ConversationState;
+import com.lifeassistant.core.conversation.ConversationStateService;
 import com.lifeassistant.core.file.UploadService;
 import com.lifeassistant.core.limit.RateLimiter;
 import com.lifeassistant.core.member.AccountQuestion;
@@ -64,6 +66,7 @@ public class ConversationController {
     private final AccountReplies accountReplies;
     private final RateLimiter limiter;
     private final ConversationLocks locks;
+    private final ConversationStateService conversationStates;
 
     /** 单纯问积分的消息每人每天最多免费答多少次，超过就照常走模型、照常扣（防止拿它刷库） */
     static final int FREE_ACCOUNT_ANSWERS_PER_DAY = 30;
@@ -107,6 +110,32 @@ public class ConversationController {
     @PutMapping("/{id}")
     public ApiResponse<Conversation> rename(@PathVariable String id, @Valid @RequestBody RenameRequest request) {
         return ApiResponse.ok(conversationService.rename(authFacade.current(), id, request.title()));
+    }
+
+    /** 对话状态给前端看的样子：task 正在做的事，items 是已知条件（中文名和值），都没有时为空。 */
+    public record StateView(String task, List<Map<String, String>> items) {
+        static StateView of(ConversationState s) {
+            List<Map<String, String>> items = ConversationState.LABELS.entrySet().stream()
+                    .filter(e -> s.slots().containsKey(e.getKey()))
+                    .map(e -> Map.of("key", e.getKey(), "label", e.getValue(), "value", s.slots().get(e.getKey())))
+                    .toList();
+            return new StateView(s.task(), items);
+        }
+    }
+
+    /** GET /api/v1/conversations/{id}/state：星络以为现在在聊什么（输入框上方的"正在聊"标签）。 */
+    @GetMapping("/{id}/state")
+    public ApiResponse<StateView> state(@PathVariable String id) {
+        conversationService.getOwned(authFacade.current(), id);
+        return ApiResponse.ok(StateView.of(conversationStates.get(id)));
+    }
+
+    /** DELETE /api/v1/conversations/{id}/state：用户点了"×"，清掉当前话题，下一句当新话题。 */
+    @DeleteMapping("/{id}/state")
+    public ApiResponse<Void> clearState(@PathVariable String id) {
+        conversationService.getOwned(authFacade.current(), id);
+        conversationStates.clear(id);
+        return ApiResponse.ok();
     }
 
     /** GET /api/v1/conversations/{id}/messages：查会话最近的消息，先校验会话归属，limit 限制在 1~500。 */
