@@ -100,8 +100,8 @@
                 <view v-if="isCurrent && (EDITABLE.includes(item.type) || item.type === 'TRANSPORT')" class="tl-acts">
                   <view v-if="EDITABLE.includes(item.type)" class="a keep" :class="{ on: item.locked }" @click="toggleKeep(item)"><Icon name="heart" :size="13" :fill="!!item.locked" color="var(--ok)" />{{ item.locked ? "已保留" : "喜欢，保留" }}</view>
                   <view v-if="item.type === 'SPOT'" class="a" @click="openSpot(item)"><Icon name="right" :size="13" color="var(--ink)" />景点详情</view>
-                  <view v-if="flightNoOf(item) && !isBooked(item.id)" class="a swap" @click="changeFlight"><Icon name="refresh" :size="13" color="var(--accent)" />比价换航班</view>
-                  <view v-if="pendingFlight(item)" class="a swap" @click="changeFlight"><Icon name="plane" :size="13" color="var(--accent)" />去选航班</view>
+                  <view v-if="swappable(item)" class="a swap" @click="switching = item"><Icon name="refresh" :size="13" color="var(--accent)" />换交通</view>
+                  <view v-else-if="pendingFlight(item)" class="a swap" @click="changeFlight"><Icon name="plane" :size="13" color="var(--accent)" />去选航班</view>
                   <view v-if="item.type === 'TRANSPORT'" class="a book" :class="{ on: isBooked(item.id) }" @click="toggleBooked(item.id, item.name)"><Icon name="checkCircle" :size="13" color="var(--ok)" />{{ isBooked(item.id) ? "已预约" : "标记已预约" }}</view>
                 </view>
               </view>
@@ -233,6 +233,7 @@
     <TripExpenses v-else-if="ttab === 'expense' && trip" :trip="trip" :estimate="{ perPerson: totalCost, stayPerRoom: stayCost }" @edit-info="openInfo" />
     <TripBookings v-else-if="trip" :trip-id="tripId" />
 
+    <TransportModal v-if="switching" :trip-id="tripId" :item="switching" :day-no="dayIndex + 1" :date="day?.date" @close="switching = null" @saved="onSaved" />
     <ReplaceModal v-if="replacing" :trip-id="tripId" :item="replacing" :day-no="dayIndex + 1" :reason="replaceReason" :city="city" :check-in="replaceDates[0]" :check-out="replaceDates[1]" @close="replacing = null" @saved="onSaved" />
   </view>
 
@@ -322,11 +323,11 @@
                 <Icon name="checkCircle" :size="13" color="var(--ok)" />
                 <text>{{ isBooked(item.id) ? "已预约" : "标记已预约" }}</text>
               </view>
-              <view v-if="flightNoOf(item) && !isBooked(item.id)" class="act" @click="changeFlight">
-                <Icon name="refresh" :size="13" color="var(--ink)" />
-                <text>比价换航班</text>
+              <view v-if="swappable(item)" class="act" @click="switching = item">
+                <Icon name="refresh" :size="13" color="var(--accent)" />
+                <text>换交通</text>
               </view>
-              <view v-if="pendingFlight(item)" class="act" @click="changeFlight">
+              <view v-else-if="pendingFlight(item)" class="act" @click="changeFlight">
                 <Icon name="plane" :size="13" color="var(--accent)" />
                 <text>去选航班</text>
               </view>
@@ -392,6 +393,7 @@
     </view>
   </view>
   <!-- 景点详情（手机）：从底部弹出；电脑上在中间栏 -->
+  <TransportModal v-if="switching && !wide" :trip-id="tripId" :item="switching" :day-no="dayIndex + 1" :date="day?.date" @close="switching = null" @saved="onSaved" />
   <SpotSheet v-if="sheetItem && !wide" :item="sheetItem" :city="city" :editable="isCurrent" :booked="isBooked(sheetItem.id)" :done="isDone(sheetItem.id)"
     @close="sheetId = ''" @keep="toggleKeep(sheetItem)" @book="toggleBooked(sheetItem.id, sheetItem.name)" @done="toggleDone(sheetItem)" @replace="replaceFromSheet" />
   </Shell>
@@ -408,6 +410,7 @@ import Icon from "../../components/Icon.vue";
 import FlightStatusCard from "../../components/FlightStatusCard.vue";
 import MarkdownView from "../../components/MarkdownView.vue";
 import ReplaceModal from "../../components/ReplaceModal.vue";
+import TransportModal from "../../components/TransportModal.vue";
 import StayCard from "../../components/StayCard.vue";
 import SpotSheet from "../../components/SpotSheet.vue";
 import TripTips from "../../components/TripTips.vue";
@@ -460,6 +463,8 @@ const dayIndex = ref(0);
 const wide = useWide();
 const rightTab = ref("map");
 const replacing = ref<ItineraryItem | null>(null);
+/** 正在换的大交通（高铁、飞机），打开换交通弹窗 */
+const switching = ref<ItineraryItem | null>(null);
 const replaceReason = ref<ChangeReason | null>(null);
 const geoLoading = ref(false);
 /** 最近一次修改：改了什么、从第几版到第几版，用来提示和跳前后对比 */
@@ -541,6 +546,12 @@ onUnmounted(() => stopPolling?.());
 /** 去机票比价：带上行程，出发地、目的地、去回日期和人数都由那边按行程填好并直接查 */
 function changeFlight() {
   go(`/pages/search/flight?tab=flight&trip=${tripId.value}`);
+}
+
+/** 能在页面上直接换的大交通：高铁火车或飞机、有出发时间、没保留也没标已预约 */
+function swappable(item: ItineraryItem): boolean {
+  return item.type === "TRANSPORT" && !!item.start && !item.locked && !isBooked(item.id)
+    && /高铁|动车|火车|列车|航班|飞机|机场|直飞|(?<![A-Z0-9])[GDCZTKYS]\d{2,4}(?!\d)|(?<![A-Z0-9])[A-Z0-9]{2}\d{3,4}(?!\d)/.test(item.name);
 }
 
 /** 还没选具体航班的飞行（"航班待定"这类：交通项、没有航班号、名称或说明里提到航班/飞） */
@@ -966,6 +977,7 @@ function more(item: ItineraryItem) {
   if (EDITABLE.includes(item.type)) {
     acts.push(["以前去过，换一个", () => openReplace(item, "VISITED")], ["不感兴趣，换一个", () => openReplace(item, "DISLIKE")]);
   }
+  if (flightNoOf(item) && !isBooked(item.id)) acts.push(["去机票比价页看更多航班", changeFlight]);
   if (BOOKABLE.includes(item.type) && item.type !== "TRANSPORT") {
     acts.push([isBooked(item.id) ? "取消已预约" : "标记已预约", () => toggleBooked(item.id, item.name)]);
   }

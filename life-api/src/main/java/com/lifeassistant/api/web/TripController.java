@@ -9,6 +9,7 @@ import com.lifeassistant.skill.travel.trip.Trip;
 import com.lifeassistant.skill.travel.trip.TripEditor;
 import com.lifeassistant.skill.travel.trip.TripFood;
 import com.lifeassistant.skill.travel.trip.TripTickets;
+import com.lifeassistant.skill.travel.trip.TransportSwitch;
 import com.lifeassistant.skill.travel.trip.TripPdf;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -46,6 +47,8 @@ public class TripController {
     private final TripTickets tripTickets;
     private final TripPdf tripPdf;
     private final MediaAuth mediaAuth;
+    private final TransportSwitch transportSwitch;
+    private final CompareCharge compareCharge;
 
     /** 换掉或删掉某项时的请求：换成的地点（删掉时不用）和原因（VISITED 去过了、DISLIKE 不感兴趣，可空）。 */
     public record ItemChange(TripEditor.PlacePick place, TripEditor.Reason reason) {
@@ -269,6 +272,35 @@ public class TripController {
                                                           @RequestParam(required = false) String replaces,
                                                           @RequestBody TripEditor.FlightPick flight) {
         return ApiResponse.ok(tripEditor.saveFlight(authFacade.current(), id, day - 1, flight, replaces));
+    }
+
+    /**
+     * GET /api/v1/trips/{id}/items/{itemId}/transport/options?kind=TRAIN|FLIGHT：这段大交通在当天的候选班次，
+     * 每班带上换上之后其他安排怎么动。查机票按一次比价扣积分（没查到退回），查火车票不扣。
+     */
+    @GetMapping("/{id}/items/{itemId}/transport/options")
+    public ApiResponse<TransportSwitch.Options> transportOptions(@PathVariable long id, @PathVariable String itemId,
+                                                                 @RequestParam String kind) {
+        if ("FLIGHT".equalsIgnoreCase(kind)) {
+            return ApiResponse.ok(compareCharge.charged(() -> transportSwitch.options(authFacade.current(), id, itemId, kind),
+                    r -> !r.options().isEmpty(), "transport", String.valueOf(id), itemId));
+        }
+        return ApiResponse.ok(transportSwitch.options(authFacade.current(), id, itemId, kind));
+    }
+
+    /** POST /api/v1/trips/{id}/items/{itemId}/transport/preview：换上选中班次的预览（其他安排怎么挪、哪些排不下），不保存。 */
+    @PostMapping("/{id}/items/{itemId}/transport/preview")
+    public ApiResponse<TransportSwitch.Preview> previewTransport(@PathVariable long id, @PathVariable String itemId,
+                                                                 @RequestBody TransportSwitch.Pick pick) {
+        return ApiResponse.ok(transportSwitch.preview(authFacade.current(), id, itemId, pick));
+    }
+
+    /** POST /api/v1/trips/{id}/items/{itemId}/transport?version=3：确认换上，基于预览时的版本存新版本；不买票。 */
+    @PostMapping("/{id}/items/{itemId}/transport")
+    public ApiResponse<TripService.TripDetail> saveTransport(@PathVariable long id, @PathVariable String itemId,
+                                                             @RequestParam int version,
+                                                             @RequestBody TransportSwitch.Pick pick) {
+        return ApiResponse.ok(transportSwitch.save(authFacade.current(), id, itemId, pick, version));
     }
 
     /**

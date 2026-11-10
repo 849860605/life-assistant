@@ -49,7 +49,9 @@
       <view class="row block">
         <view class="row-head"><Icon name="heart" :size="16" color="var(--accent)" /><text class="label">旅行偏好（可多选）</text></view>
         <view class="options">
-          <text v-for="o in data.interestOptions" :key="o" class="option" :class="{ on: form.interests.includes(o) }" @click="toggle(o)">{{ o }}</text>
+          <text v-for="o in interestOptions" :key="o" class="option" :class="{ on: form.interests.includes(o) }" @click="toggle(o)">{{ o }}</text>
+          <input v-if="adding" id="req-interest" v-model="interestInput" class="option own-input" maxlength="12" :focus="true" placeholder="比如：看演出" @confirm="addInterest($event.detail.value)" @blur="addInterest()" />
+          <text v-else-if="!locked" class="option own" @click="adding = true">＋ 自己填</text>
         </view>
       </view>
       <view class="row block">
@@ -138,6 +140,12 @@ const form = reactive({
   visited: [...(props.data.visited || [])] as string[],
 });
 const visitedInput = ref("");
+/** 用户自己填的偏好（也包括星络预填、但不在默认选项里的），排在默认选项后面 */
+const ownInterests = ref<string[]>(form.interests.filter((o) => !(props.data.interestOptions || []).includes(o)));
+const interestOptions = computed(() => [...(props.data.interestOptions || []), ...ownInterests.value]);
+/** 正在输入自己的偏好 */
+const adding = ref(false);
+const interestInput = ref("");
 /** 实际按哪种交通规划：智能推荐时取推荐的那种 */
 const mode = computed(() => (form.transport === SMART ? suggest : form.transport));
 /** 用户只说了玩几天、没说日期时的天数 */
@@ -176,6 +184,16 @@ function removeVisited(i: number) {
 function bump(key: CountKey, delta: number) {
   if (locked.value) return;
   form[key] = Math.max(key === "adults" ? 1 : 0, Math.min(20, form[key] + delta));
+}
+
+/** 加一个自己填的偏好并选中；已有的直接选中；空的就收起输入框。回车时 v-model 可能还没同步，优先用事件里的值 */
+function addInterest(typed?: string) {
+  const v = (typed ?? interestInput.value).replace(/[，,、;；\s]+/g, " ").trim();
+  interestInput.value = "";
+  adding.value = false;
+  if (!v || locked.value) return;
+  if (!interestOptions.value.includes(v)) ownInterests.value.push(v);
+  if (!form.interests.includes(v)) form.interests.push(v);
 }
 
 function toggle(option: string) {
@@ -225,6 +243,7 @@ function text(f: Record<string, string>) {
 /** 提交：第一次发完整需求；修改时也发完整需求，再说清这次改了什么，免得星络沿用旧的 */
 function submit() {
   addVisited();
+  addInterest();
   const f = fields();
   const msg = editing.value
     ? `需求修改：${text(f)}。这次改了：${changes.value.join("；")}。请按新需求重新生成方案。`
@@ -238,6 +257,7 @@ function submit() {
 /** 跳过：已选的照样带上，没填的让星络自己定 */
 function skip() {
   addVisited();
+  addInterest();
   const f = fields();
   lastSent.value = f;
   submitted.value = true;
@@ -267,6 +287,8 @@ function startEdit() {
 .options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .option { font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
 .option.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.option.own { border-style: dashed; color: var(--muted); background: transparent; }
+.own-input { width: 110px; height: 18px; line-height: 18px; cursor: text; }
 .visited-input { flex: 1; min-width: 120px; font-size: 13px; height: 30px; }
 .actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
 .go { margin: 0; height: 44px; }

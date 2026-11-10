@@ -1721,6 +1721,22 @@ public class TripEditor {
                         || Itinerary.DRIVE.equals(l.mode()) && l.taxi() == null));
     }
 
+    /**
+     * 在锁里按最新版本改某一天并存成新版本（换交通用）：版本和预览时不一样就报冲突，
+     * change 拿到当前行程、返回这一天新的安排。
+     */
+    public TripService.TripDetail saveDay(UserCtx ctx, long tripId, int expectVersion, int dayIndex,
+                                          java.util.function.Function<Itinerary, List<Itinerary.Item>> change, String note) {
+        return locked(tripId, () -> {
+            TripService.TripDetail detail = tripService.get(ctx, tripId, null);
+            if (detail.version().getVersion() == null || detail.version().getVersion() != expectVersion) {
+                throw new BizException(ErrorCode.CONFLICT, "行程刚有变化，请重新选一次");
+            }
+            Itinerary itinerary = itinerary(detail);
+            return save(ctx, detail, itinerary, dayIndex, change.apply(itinerary), note);
+        });
+    }
+
     /** 后台改当前版本里的价格这类信息：在锁里读最新版本，改完原地写回，不算新版本；没变就不写。 */
     public void updateInPlace(UserCtx ctx, long tripId, java.util.function.UnaryOperator<Itinerary> change) {
         locked(tripId, () -> {

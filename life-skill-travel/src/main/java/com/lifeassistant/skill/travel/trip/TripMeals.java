@@ -32,4 +32,16 @@ public class TripMeals {
             }
         });
     }
+
+    /** 换交通后：只给第 day 天（从 0 数）这几顿按新时间就近补一家，别的饭不动。 */
+    public void refillLater(UserCtx ctx, long tripId, int version, int day, java.util.Set<TripEditor.Meal> only) {
+        Thread.ofVirtual().start(() -> {
+            try {
+                editor.fillMeals(tripId, version, (detail, itinerary, d, meal) ->
+                        d == day && only.contains(meal) ? food.best(ctx, detail, itinerary, d, meal) : null);
+            } catch (RuntimeException e) {
+                log.warn("行程 {} v{} 换交通后补饭失败：{}", tripId, version, e.getMessage());
+            }
+        });
+    }
 }

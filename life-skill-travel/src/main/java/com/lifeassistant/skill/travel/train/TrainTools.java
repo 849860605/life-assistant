@@ -1,6 +1,8 @@
 package com.lifeassistant.skill.travel.train;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.lifeassistant.common.error.BizException;
+import com.lifeassistant.common.error.ErrorCode;
 import com.lifeassistant.core.audit.CallRecorder;
 import com.lifeassistant.core.conversation.TurnFlags;
 import com.lifeassistant.skill.travel.platform.FliggyCli;
@@ -99,6 +101,29 @@ public class TrainTools {
         }).toList());
         out.put("note", "价格只来自飞猪，是参考价，以购票页为准；星络不会替用户买票");
         return out;
+    }
+
+    /**
+     * 行程里换车次用：查这天的全部车次（有直达就去掉中转），按出发时间排。飞猪没配置或查失败时报错，查不到返回空列表。
+     */
+    public List<Train> trains(String origin, String destination, LocalDate day) {
+        if (!fliggy.available()) {
+            throw new BizException(ErrorCode.EXTERNAL_SERVICE,
+                    "火车票查询还没开通，可以先去 12306 查好车次");
+        }
+        List<Train> list;
+        try {
+            list = new ArrayList<>(parse(fliggy.run(List.of("search-train", "--origin", origin.trim(),
+                    "--destination", destination.trim(), "--dep-date", day.toString(), "--sort-type", "6"))));
+        } catch (RuntimeException e) {
+            throw new BizException(ErrorCode.EXTERNAL_SERVICE,
+                    "查火车票失败，稍后再试");
+        }
+        if (list.stream().anyMatch(t -> !t.transfer())) {
+            list.removeIf(Train::transfer);
+        }
+        list.sort(Comparator.comparing(Train::depTime));
+        return list;
     }
 
     /** 飞猪返回的 itemList 转成车次，第一段的车次号作为这班的车次号（中转时记中转站）。 */

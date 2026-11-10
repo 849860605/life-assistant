@@ -106,6 +106,8 @@ html[data-bg="aurora"], html[data-bg="aurora"] body { background: #f3f1fc; }
 /* 宽屏（电脑）：顶部导航代替底部标签栏和顶部标题栏，见 components/Shell.vue */
 @media (min-width: 1024px) {
   uni-tabbar, uni-page-head, .uni-tabbar-bottom { display: none !important; }
+  /* uni-app 给底部标签栏留的占位也去掉，不然整页能多滚一截，顶部导航会盖住左边栏的"新对话" */
+  uni-page-wrapper::after { display: none !important; }
   html, body, uni-app, uni-page, uni-page-wrapper { --window-top: 0px !important; --window-bottom: 0px !important; }
 }
 

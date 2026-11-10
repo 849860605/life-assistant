@@ -530,6 +530,54 @@ export interface FlightPreview {
   notes: string[];
 }
 
+/** 换交通的一个候选班次：tone、summary 是换上之后当天其他安排怎么动（ok 不用动、warn 要挪、bad 有排不下或冲突） */
+export interface TransportOption {
+  kind: "TRAIN" | "FLIGHT";
+  no: string;
+  carrier?: string | null;
+  depTime: string;
+  arrTime: string;
+  depStation?: string | null;
+  arrStation?: string | null;
+  minutes?: number | null;
+  price?: number | null;
+  seat?: string | null;
+  left?: number | null;
+  platform?: string | null;
+  url?: string | null;
+  transfer: boolean;
+  via?: string | null;
+  nextDay: boolean;
+  tone: "ok" | "warn" | "bad";
+  summary: string;
+  current: boolean;
+  recommended: boolean;
+}
+
+/** 换交通的候选列表：第几天、日期、从哪到哪、查的哪种交通、按出发时间排的班次 */
+export interface TransportOptions {
+  day: number;
+  date: string;
+  from: string;
+  to: string;
+  kind: "TRAIN" | "FLIGHT";
+  options: TransportOption[];
+  note?: string | null;
+}
+
+/** 换上某一班的预览：version 保存时带回去；moved 挪了时间的、dropped 排不下的、conflicts 保留或已预约但对不上的 */
+export interface TransportPreview {
+  day: number;
+  version: number;
+  item: ItineraryItem;
+  oldName: string;
+  oldTime: string;
+  moved: { id: string; name: string; from: string; to: string }[];
+  dropped: { id: string; name: string; reason: string }[];
+  conflicts: { id: string; name: string; problem: string }[];
+  notes: string[];
+}
+
 /** 酒店比价页的一家候选（飞猪）：price 是这几天每晚最低价，star 是档次，renovated 是装修年份，distance 是离地标的直线米数 */
 export interface HotelOption {
   id: string | null;

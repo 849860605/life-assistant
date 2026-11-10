@@ -8,7 +8,7 @@ import type {
   UploadView,
   BookingState, ChangeReason, ChatMessage, Conversation, DayPreview, FlightPick, FlightPreview, FlightRules, FlightSearch, FoodResult, DayTickets, HotelComparison, HotelSearchResult, SpotDetail, SpotRules, TicketProduct, TuniuTicket, TicketSpot, TuniuCabin, StayPick, StayPreview, Meal, MealPreview, MemoryCategory, MemoryItem, OptimizeGoal, Place, PlacePick,
   ScheduleEvent, TokenView, PayOrder, PayQuery, MembershipView, MembershipLog,
-  TripDetail, TripVersion, Trip, UserView, EmailCodePurpose,
+  TripDetail, TripVersion, Trip, UserView, EmailCodePurpose, TransportOption, TransportOptions, TransportPreview,
   WeatherBoard, TripForecast, SwapPreview, TripBooking, TripExpense, BookingInput, ExpenseInput, Favorite, UserAddress, FlightStatusResult, FlightStatusInfo, CreditView, CreditEntry } from "./types";
 
 /** 拼查询串，跳过空值。 */
@@ -223,6 +223,12 @@ export const api = {
     request<WeatherBoard>("GET", "/api/v1/weather/board" + qs({ city, refresh: refresh || undefined })),
   tripWeather: (id: number, refresh?: boolean) =>
     request<TripForecast>("GET", `/api/v1/weather/trip/${id}` + qs({ refresh: refresh || undefined })),
+  transportOptions: (id: number, itemId: string, kind: "TRAIN" | "FLIGHT") =>
+    request<TransportOptions>("GET", `/api/v1/trips/${id}/items/${itemId}/transport/options` + qs({ kind })),
+  previewTransport: (id: number, itemId: string, pick: TransportOption) =>
+    request<TransportPreview>("POST", `/api/v1/trips/${id}/items/${itemId}/transport/preview`, pick),
+  saveTransport: (id: number, itemId: string, version: number, pick: TransportOption) =>
+    request<TripDetail>("POST", `/api/v1/trips/${id}/items/${itemId}/transport?version=${version}`, pick),
   previewSwap: (id: number, a: string, b: string) => request<SwapPreview>("POST", `/api/v1/trips/${id}/swap/preview`, { a, b }),
   saveSwap: (id: number, a: string, b: string, aName: string, bName: string) =>
     request<TripDetail>("POST", `/api/v1/trips/${id}/swap`, { a, b, aName, bName }),
