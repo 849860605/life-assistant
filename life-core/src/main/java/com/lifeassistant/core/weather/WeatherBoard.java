@@ -37,6 +37,20 @@ public class WeatherBoard {
     }
 
     /**
+     * 首页顶栏的一行天气：text 是天气现象，temp 优先取实况温度（数据源没有实况时用当天最高温顶上），
+     * verdict 是一句结论，放得下顶栏那种窄地方。
+     */
+    public record Today(String city, String text, int temp, int tempMin, int tempMax, String verdict) {
+    }
+
+    /** 今天的天气（首页顶栏用），缓存 30 分钟，按城市共享。 */
+    public Today today(String city, boolean refresh) {
+        String key = city.trim();
+        return queryCache.get("weather-today", key, Duration.ofMinutes(30), refresh, Today.class,
+                () -> loadToday(key), t -> true);
+    }
+
+    /**
      * 天气页数据：source 是数据源名称；now、air 拿不到为空；hourly、warnings、nearby 拿不到为空列表；
      * missing 是缺了哪些数据和原因；queriedAt 是查询时间。
      */
@@ -60,6 +74,21 @@ public class WeatherBoard {
                 }, list -> !list.isEmpty());
     }
 
+    private Today loadToday(String city) {
+        WeatherProvider p = weatherService.current();
+        WeatherProvider.WeatherLocation loc = p.resolve(city);
+        List<WeatherProvider.DailyForecast> daily = p.daily(loc, 1);
+        if (daily.isEmpty()) {
+            throw BizException.notFound("天气");
+        }
+        WeatherProvider.DailyForecast d = daily.get(0);
+        // 实况不是每个数据源都有（高德就没有），拿不到就退回今天的预报
+        WeatherProvider.WeatherNow now = optional(() -> p.now(loc), "实况", new ArrayList<>());
+        String text = now != null && now.text() != null && !now.text().isBlank() ? now.text() : d.textDay();
+        int temp = now != null && now.temp() != null ? now.temp() : d.tempMax();
+        return new Today(loc.name(), text, temp, d.tempMin(), d.tempMax(), verdict(now, d));
+    }
+
     private Board load(String city) {
         WeatherProvider p = weatherService.current();
         WeatherProvider.WeatherLocation loc = p.resolve(city);
@@ -75,6 +104,29 @@ public class WeatherBoard {
         List<NearbyCity> nearby = nearby(p, loc, missing);
         return new Board(p.name(), loc.name(), loc.adm(), loc.lon(), loc.lat(), now, air, hourly, daily, warnings,
                 nearby, tips(now, air, hourly, daily), missing, CardHub.now());
+    }
+
+    /**
+     * 一句结论，给首页顶栏这种放不下长句的地方：判据和 tips 同一套，只留最该先知道的那一条。
+     */
+    static String verdict(WeatherProvider.WeatherNow now, WeatherProvider.DailyForecast today) {
+        String text = (now == null || now.text() == null ? "" : now.text()) + today.textDay() + today.textNight();
+        if (wet(text)) {
+            return "出门带伞";
+        }
+        if (text.matches(".*(雾|霾|沙|尘).*")) {
+            return "能见度低";
+        }
+        if (today.tempMin() <= 0) {
+            return "注意保暖";
+        }
+        if (today.tempMax() >= 33) {
+            return "注意防暑";
+        }
+        if (today.tempMax() - today.tempMin() >= 10) {
+            return "早晚加衣";
+        }
+        return "适合出行";
     }
 
     /** 同省最近的几个城市今天的天气；城市列表来自高德行政区划。 */

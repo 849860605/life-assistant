@@ -776,6 +776,16 @@ export interface WeatherBoard {
   queriedAt: string;
 }
 
+/** 首页顶栏的一行天气：temp 优先是实况温度，数据源没有实况时是当天最高温；verdict 是一句结论 */
+export interface WeatherToday {
+  city: string;
+  text: string;
+  temp: number;
+  tempMin: number;
+  tempMax: number;
+  verdict: string;
+}
+
 /** 行程每天的天气和下雨天的对调建议 */
 export interface TripForecast {
   tripId: number;

@@ -230,7 +230,7 @@
         </view>
       </view>
     </view>
-    <TripExpenses v-else-if="ttab === 'expense' && trip" :trip="trip" :estimate="{ perPerson: totalCost, stayPerRoom: stayCost }" @edit-info="openInfo" />
+    <TripExpenses v-else-if="ttab === 'expense' && trip" :trip="trip" :estimate="{ perPerson: totalCost, stayPerRoom: stayCost }" :plan="dayBudgets" @edit-info="openInfo" />
     <TripBookings v-else-if="trip" :trip-id="tripId" />
 
     <TransportModal v-if="switching" :trip-id="tripId" :item="switching" :day-no="dayIndex + 1" :date="day?.date" @close="switching = null" @saved="onSaved" />
@@ -263,7 +263,7 @@
     <view class="ttabs m-ttabs" role="tablist">
       <view v-for="t in TTABS" :key="t.key" class="ttab" :class="{ on: ttab === t.key }" role="tab" @click="setTab(t.key)">{{ t.label }}</view>
     </view>
-    <TripExpenses v-if="ttab === 'expense' && trip" :trip="trip" :estimate="{ perPerson: totalCost, stayPerRoom: stayCost }" @edit-info="openInfo" />
+    <TripExpenses v-if="ttab === 'expense' && trip" :trip="trip" :estimate="{ perPerson: totalCost, stayPerRoom: stayCost }" :plan="dayBudgets" @edit-info="openInfo" />
     <TripBookings v-else-if="ttab === 'booking' && trip" :trip-id="tripId" />
 
     <template v-if="days.length && ttab === 'schedule'">
@@ -420,6 +420,7 @@ import TripBookings from "../../components/TripBookings.vue";
 import FavButton from "../../components/FavButton.vue";
 import TripExpenses from "../../components/TripExpenses.vue";
 import { CURRENCIES } from "../../utils/money";
+import { splitBudget } from "../../utils/budget";
 import { useWide } from "../../utils/screen";
 import { doneable, doneText, hm, mdw, openUrl, shortDate } from "../../utils/format";
 import { hotelPrice, loadHotelPrices, priceText, stayDates, type HotelPrice } from "../../utils/hotelPrice";
@@ -608,6 +609,9 @@ watch([day, stays, hotels], () => {
 
 /** 住宿合计：每段每晚价格 × 晚数 */
 const stayCost = computed(() => stays.value.reduce((s, st) => s + (st.price || 0) * nightsOf(st), 0));
+
+/** 按天预算：把总预算按每天计划花费的占比拆到每天，给「费用」标签的按天卡用 */
+const dayBudgets = computed(() => splitBudget(days.value, stays.value, trip.value?.budget ?? null, trip.value?.people ?? 1));
 
 function nightsOf(st: Stay) {
   const a = new Date(`${st.checkIn}T00:00:00`).getTime();

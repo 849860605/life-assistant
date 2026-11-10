@@ -24,6 +24,30 @@
       行程里的计划估算：<text v-if="estimate.perPerson">景点餐饮约 ¥{{ estimate.perPerson }}/人</text><text v-if="estimate.perPerson && estimate.stayPerRoom">，</text><text v-if="estimate.stayPerRoom">住宿约 ¥{{ estimate.stayPerRoom }}/间</text>。只是参考，不算实际支出。
     </view>
 
+    <view v-if="plan && plan.length" class="card">
+      <view class="c-title">按天预算<text class="muted small">（总预算按每天计划花费的占比拆开）</text></view>
+      <view v-if="trip.budget == null" class="empty-box">
+        没设总预算，拆不了天。<text class="link" @click="emit('edit-info')">设置总预算</text>
+      </view>
+      <template v-else>
+        <view v-for="(d, i) in plan" :key="d.date" class="db-row">
+          <view class="db-head">
+            <text class="db-day">第{{ i + 1 }}天<text class="muted small"> {{ md(d.date) }}</text></text>
+            <text class="db-budget">{{ money(d.budget ?? 0, budgetCur) }}</text>
+          </view>
+          <view class="bar"><view class="bar-in" :class="{ over: overDay(d) }" :style="{ width: pct(d.share) }" /></view>
+          <view class="db-sub">
+            <text class="muted small">计划 ¥{{ d.planned }}/人 · 占 {{ Math.round(d.share * 100) }}%</text>
+            <text class="small" :class="{ over: overDay(d) }">已记 {{ money(spentOn(d.date), budgetCur) }}</text>
+          </view>
+        </view>
+        <view class="muted small">计划花费是每人人民币估价（住宿按 2 人一间、打车按人数摊），只作参考；预算份额和已记支出按 {{ budgetCur }} 整趟算。</view>
+        <view v-if="overTotal > 0" class="notice warn">
+          按计划排完约 {{ money(plannedTotal, "CNY") }}（{{ peopleCount }} 人），比总预算多 {{ money(overTotal, budgetCur) }}。可以把贵的安排挪到别的天、换成便宜的，或删掉一两项。
+        </view>
+      </template>
+    </view>
+
     <view v-if="breakdown.length" class="card">
       <view class="c-title">支出构成<text class="muted small">（{{ budgetCur }}）</text></view>
       <view v-for="b in breakdown" :key="b.cat" class="bar-row">
@@ -109,6 +133,7 @@ import { api } from "../api";
 import { showError } from "../api/http";
 import type { Trip, TripBooking, TripExpense } from "../api/types";
 import { CURRENCIES, money } from "../utils/money";
+import type { DayBudget } from "../utils/budget";
 import { ymd } from "../utils/format";
 
 /**
@@ -116,7 +141,7 @@ import { ymd } from "../utils/format";
  * 没记录不等于花了 0 元；不同币种没有统一汇率，分开统计，余额只按预算的币种算。
  * 记账时可以关联一条预订，一条预订只能记一笔，避免和预订金额重复计算。
  */
-const props = defineProps<{ trip: Trip; estimate: { perPerson: number; stayPerRoom: number } }>();
+const props = defineProps<{ trip: Trip; estimate: { perPerson: number; stayPerRoom: number }; plan?: DayBudget[] }>();
 const emit = defineEmits<{ (e: "edit-info"): void }>();
 
 const CATS: Record<TripExpense["category"], string> = { TRANSPORT: "交通", STAY: "住宿", FOOD: "餐饮", TICKET: "门票", SHOPPING: "购物", OTHER: "其他" };
@@ -138,6 +163,16 @@ const breakdown = computed(() => {
   const max = Math.max(1, ...sums.values());
   return [...sums.entries()].sort((a, b) => b[1] - a[1]).map(([cat, sum]) => ({ cat, sum, pct: Math.round((sum / max) * 100) }));
 });
+const peopleCount = computed(() => props.trip.people || 1);
+/** 某一天已记的支出（预算币种）：和该天分到的预算份额同口径，才能比超没超 */
+const spentOn = (date: string) => expenses.value.filter((e) => e.spentOn === date && e.currency === budgetCur.value).reduce((s, e) => s + Number(e.amount), 0);
+const overDay = (d: DayBudget) => d.budget != null && spentOn(d.date) > d.budget;
+const pct = (share: number) => `${Math.max(2, Math.round(share * 100))}%`;
+const md = (date: string) => { const [, m, d] = date.split("-"); return `${Number(m)}/${Number(d)}`; };
+/** 按计划排完的整趟花费（人民币）= 每人计划合计 × 人数；只有和总预算同币种时才拿来比 */
+const plannedTotal = computed(() => Math.round((props.plan || []).reduce((s, d) => s + d.planned, 0) * peopleCount.value));
+const overTotal = computed(() => (budgetCur.value === "CNY" && props.trip.budget != null ? Math.max(0, plannedTotal.value - props.trip.budget) : 0));
+
 /** 能关联的预订：还没记过账的，加上正在改的这笔已经关联的 */
 const linkable = computed(() => bookings.value.filter((b) => !b.expenseId || b.id === form.value?.bookingId));
 const linkLabels = computed(() => ["不关联", ...linkable.value.map((b) => `${b.title}${b.amount != null ? ` · ${money(b.amount, b.currency)}` : ""}`)]);
@@ -241,6 +276,14 @@ function remove(e: TripExpense) {
 .bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .bar-in { height: 100%; background: var(--accent); border-radius: 4px; }
 .bar-num { text-align: right; font-variant-numeric: tabular-nums; }
+.db-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.db-row:first-of-type { border-top: none; }
+.db-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+.db-day { font-weight: 500; }
+.db-budget { font-weight: 600; font-variant-numeric: tabular-nums; }
+.db-sub { display: flex; justify-content: space-between; margin-top: 4px; }
+.bar-in.over { background: var(--danger); }
+.over { color: var(--danger); }
 .empty-box { font-size: 14px; color: var(--muted); padding: 8px 0; }
 .row { display: flex; align-items: center; gap: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
 .c-head + .row, .empty-box + .row { border-top: none; }

@@ -9,7 +9,7 @@ import type {
   BookingState, ChangeReason, ChatMessage, Conversation, DayPreview, FlightPick, FlightPreview, FlightRules, FlightSearch, FoodResult, DayTickets, HotelComparison, HotelSearchResult, SpotDetail, SpotRules, TicketProduct, TuniuTicket, TicketSpot, TuniuCabin, StayPick, StayPreview, Meal, MealPreview, MemoryCategory, MemoryItem, OptimizeGoal, Place, PlacePick,
   ScheduleEvent, TokenView, PayOrder, PayQuery, MembershipView, MembershipLog,
   TripDetail, TripVersion, Trip, UserView, EmailCodePurpose, TransportOption, TransportOptions, TransportPreview,
-  WeatherBoard, TripForecast, SwapPreview, TripBooking, TripExpense, BookingInput, ExpenseInput, Favorite, UserAddress, FlightStatusResult, FlightStatusInfo, CreditView, CreditEntry } from "./types";
+  WeatherBoard, WeatherToday, TripForecast, SwapPreview, TripBooking, TripExpense, BookingInput, ExpenseInput, Favorite, UserAddress, FlightStatusResult, FlightStatusInfo, CreditView, CreditEntry } from "./types";
 
 /** 拼查询串，跳过空值。 */
 function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -232,8 +232,8 @@ export const api = {
   previewSwap: (id: number, a: string, b: string) => request<SwapPreview>("POST", `/api/v1/trips/${id}/swap/preview`, { a, b }),
   saveSwap: (id: number, a: string, b: string, aName: string, bName: string) =>
     request<TripDetail>("POST", `/api/v1/trips/${id}/swap`, { a, b, aName, bName }),
-  weatherToday: (city: string) =>
-    request<{ city: string; text: string; tempMin: number; tempMax: number }>("GET", `/api/v1/weather/today?city=${encodeURIComponent(city)}`),
+  weatherToday: (city: string, refresh?: boolean) =>
+    request<WeatherToday>("GET", "/api/v1/weather/today" + qs({ city, refresh: refresh || undefined })),
 
   configureBark: (deviceKey: string) => request<void>("PUT", "/api/v1/notify/bark", { deviceKey }),
   testNotify: () => request<void>("POST", "/api/v1/notify/test"),

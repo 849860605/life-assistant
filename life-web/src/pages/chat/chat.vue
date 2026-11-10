@@ -24,10 +24,23 @@
       <view v-if="hero" class="hero-head">
         <view class="eyebrow">
           <BrandMark :size="18" /><text>星络 · 旅行规划与日常安排</text>
-          <view v-if="!wide" class="m-city" @click="picking = true"><Icon name="pin" :size="13" color="var(--muted)" /><text>{{ city }}</text></view>
         </view>
         <text class="hero-title">你的 AI 旅行与日程助手</text>
         <text class="hero-sub">告诉我目的地和预算，帮你规划路线、比较机票酒店，把安排保存下来。</text>
+        <!-- 当前城市的今天天气：手机上这一行兼作换城市的入口，电脑上城市在顶部导航里换，点开直接看天气页 -->
+        <view v-if="weather || !wide" class="hero-weather" :class="{ tap: !wide }" @click="tapWeather">
+          <template v-if="!wide">
+            <Icon name="pin" :size="14" color="var(--muted)" /><text class="hw-strong">{{ city }}</text>
+            <Icon name="down" :size="12" color="var(--muted)" />
+          </template>
+          <template v-if="weather">
+            <Icon name="weather" :size="15" color="var(--accent)" />
+            <text class="hw-strong">{{ weather.temp }}°C</text>
+            <text>{{ weather.text }}</text>
+            <text class="hw-sep">·</text>
+            <text class="hw-verdict">{{ weather.verdict }}</text>
+          </template>
+        </view>
         <view v-if="nextEvent" class="next" @click="goTab('/pages/schedule/schedule')">
           <Icon name="bell" :size="15" color="var(--accent)" />
           <text class="next-when">{{ nextEvent.when }}</text>
@@ -214,7 +227,7 @@ import { dayLabel, hm, markdownToPlain, relativeTime, SKILL_NAMES, ymd } from ".
 import { ensureMediaTicket } from "../../utils/media";
 import { fileIcon, fileUrl, splitAttachments, UPLOAD_EXTS, type Attached } from "../../utils/attach";
 import { loadDraft, saveDraft, takeHandoff } from "../../utils/handoff";
-import type { ScheduleEvent, TodayAgenda, UploadView } from "../../api/types";
+import type { ScheduleEvent, TodayAgenda, WeatherToday, UploadView } from "../../api/types";
 
 /** 页面上的一条消息；assistant 消息的 status 跟着流式事件变化。 */
 interface UiMessage {
@@ -572,6 +585,9 @@ const hero = computed(() => !currentId.value && !messages.value.length);
 const picking = ref(false);
 const events = ref<ScheduleEvent[]>([]);
 const agenda = ref<TodayAgenda | null>(null);
+const weather = ref<WeatherToday | null>(null);
+/** 首页天气的下次查询时间：成功半小时一次（和后端缓存一致），失败 5 分钟后再试，不重复占查询额度 */
+let weatherNext = 0;
 
 /** 最近一条还没到时间的日程（全天的当天也算），首页上显示一行 */
 const nextEvent = computed(() => {
@@ -591,17 +607,32 @@ const todayFlight = computed(() => {
   return e ? { no: flightNoIn(e.title)!, time: e.time, title: e.title } : null;
 });
 
-/** 首页用到的提醒和今日安排；每次回到这页都刷新，取不到就不显示 */
+/** 首页用到的提醒、今日安排和天气；每次回到这页都刷新，取不到就不显示 */
 function loadHome() {
   if (!getToken()) return;
   const today = ymd(new Date());
   api.events(today, ymd(new Date(Date.now() + 30 * 86400000))).then((list) => (events.value = list)).catch(() => {});
   api.today(city).then((a) => (agenda.value = a)).catch(() => {});
+  if (Date.now() >= weatherNext) {
+    weatherNext = Date.now() + 5 * 60 * 1000;
+    api.weatherToday(city).then((w) => {
+      weather.value = w;
+      weatherNext = Date.now() + 30 * 60 * 1000;
+    }).catch(() => {});
+  }
+}
+
+/** 手机上点天气这一行换城市（顶部导航在手机上不显示），电脑上城市在导航里换，这里点开天气页看详情 */
+function tapWeather() {
+  if (wide.value) goPage("/pages/weather/weather?city=" + encodeURIComponent(city));
+  else picking.value = true;
 }
 
 function changeCity(c: string) {
   picking.value = false;
   setCurrentCity(c);
+  weather.value = null;
+  weatherNext = 0;
   uni.reLaunch({ url: "/pages/chat/chat" });
 }
 
@@ -1085,7 +1116,11 @@ function openMember() {
 .chat.wide .main.hero .composer-box { border-radius: 24px; padding: 16px 16px 12px 20px; box-shadow: var(--shadow); }
 .chat.wide .main.hero .composer-input { min-height: 72px; font-size: 16px; }
 .hero-starts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; max-width: 880px; margin: 0 auto; }
-.m-city { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 14px; color: var(--muted); cursor: pointer; }
+.hero-weather { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.hero-weather.tap { cursor: pointer; }
+.hw-strong { font-weight: 600; color: var(--ink); }
+.hw-sep { color: var(--line); }
+.hw-verdict { color: var(--accent); font-weight: 600; }
 .next { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; cursor: pointer; max-width: 100%; box-sizing: border-box; margin-top: 4px; }
 .next-when { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .next-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
