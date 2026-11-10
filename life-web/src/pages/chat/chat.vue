@@ -207,7 +207,7 @@ import UserAvatar from "../../components/UserAvatar.vue";
 import VoiceButton from "../../components/VoiceButton.vue";
 import { useWide } from "../../utils/screen";
 import { savePlans } from "../../utils/plans";
-import { currentCity, setCurrentCity } from "../../utils/place";
+import { currentCity, pickedCity, setCurrentCity } from "../../utils/place";
 import { creditTotal, refreshCredits } from "../../utils/credits";
 import { flightNoIn } from "../../utils/priceCheck";
 import { dayLabel, hm, markdownToPlain, relativeTime, SKILL_NAMES, ymd } from "../../utils/format";
@@ -721,7 +721,7 @@ async function send(raw: string, files: Attached[] = [], chip = false) {
       } else if (event.type === "done" && answer.status !== "error") {
         answer.status = "done";
       }
-    }, controller.signal, { files: files.map((f) => f.id), chip });
+    }, controller.signal, { files: files.map((f) => f.id), chip, city: pickedCity() });
     if (answer.status === "waiting" || answer.status === "streaming") {
       answer.status = "done";
     }

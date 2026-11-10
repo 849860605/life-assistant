@@ -9,6 +9,7 @@ import com.lifeassistant.core.llm.ModelSpec;
 import com.lifeassistant.core.llm.config.LlmConfigService;
 import com.lifeassistant.core.conversation.ConversationStateService;
 import com.lifeassistant.core.conversation.ConversationSummarizer;
+import com.lifeassistant.core.conversation.TurnFlags;
 import com.lifeassistant.core.memory.MemoryService;
 import com.lifeassistant.core.memory.MemoryTools;
 import com.lifeassistant.core.skill.LifeSkill;
@@ -50,11 +51,14 @@ public class SkillRunner {
     private final LlmConfigService llmConfig;
     private final ConversationStateService conversationStates;
     private final ConversationSummarizer summaries;
+    private final TurnFlags turnFlags;
 
     public SkillRunner(ChatModelRegistry chatModels, ChatMemory chatMemory, MemoryService memoryService,
                        MemoryTools memoryTools, com.lifeassistant.core.member.AccountTools accountTools,
                        UserService userService, UsageRecorder usageRecorder, LlmConfigService llmConfig,
-                       ConversationStateService conversationStates, ConversationSummarizer summaries) {
+                       ConversationStateService conversationStates, ConversationSummarizer summaries,
+                       TurnFlags turnFlags) {
+        this.turnFlags = turnFlags;
         this.conversationStates = conversationStates;
         this.summaries = summaries;
         this.chatModels = chatModels;
@@ -195,7 +199,7 @@ public class SkillRunner {
     }
 
     /**
-     * 这个会话的上下文：对话状态（正在做什么、已知条件）和更早对话的摘要。状态比用户的长期资料优先：
+     * 这个会话的上下文：页面上选的当前城市、对话状态（正在做什么、已知条件）和更早对话的摘要。状态比用户的长期资料优先：
      * 问完信阳美食再问"4 天推荐什么"，地点是信阳，不是资料里的常住城市。没有会话或都没有时返回空串。
      */
     private String conversationContext(String conversationId) {
@@ -203,6 +207,13 @@ public class SkillRunner {
             return "";
         }
         StringBuilder out = new StringBuilder();
+        String city = turnFlags.city(conversationId);
+        if (city != null) {
+            out.append("\n用户在页面顶部选的当前城市：").append(city).append('\n')
+                    .append("- 用户这句话没说从哪出发、人在哪时，就当用户现在在").append(city)
+                    .append("：出发城市、\"附近\"\"本地\"\"周边\"、推荐去处的出发地都按它，比用户资料里的常住城市优先，不用再问出发地。\n")
+                    .append("- 用户说了别的城市，或下面的当前对话里已经定了地点，以那个为准；它不是目的地，不要拿它当目的地规划。\n");
+        }
         String state = conversationStates.get(conversationId).describe();
         if (state != null) {
             out.append("\n当前对话（系统按前面的对话整理的，比上面的用户资料优先）：\n").append(state).append('\n')

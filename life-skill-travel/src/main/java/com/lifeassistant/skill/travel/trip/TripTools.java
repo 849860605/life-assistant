@@ -169,7 +169,7 @@ public class TripTools {
             完整规划行程前、关键信息不全时调用，已知的信息都预先填上。调用后这一轮就结束，等用户提交。""")
     public Map<String, Object> askTripRequirements(
             @ToolParam(description = "目的地", required = false) String destination,
-            @ToolParam(description = "出发城市，没说就用记忆里的常住城市", required = false) String origin,
+            @ToolParam(description = "出发城市，没说就用页面上选的当前城市，再没有用记忆里的常住城市", required = false) String origin,
             @ToolParam(description = "开始日期 yyyy-MM-dd", required = false) String startDate,
             @ToolParam(description = "结束日期 yyyy-MM-dd", required = false) String endDate,
             @ToolParam(description = "用户只说了玩几天、没说具体日期时填天数，日期留空", required = false) Integer days,
@@ -188,11 +188,16 @@ public class TripTools {
         // 目的地、日期、人数、预算都说了（日期可以是"下周末"这种换算出来的），再弹卡就是让用户再确认一遍，跳过
         boolean people = adults != null || children != null || elders != null;
         if (destination != null && !destination.isBlank() && startDate != null && endDate != null && people && budgetPerPerson != null) {
-            return Map.of("skipped", "目的地、日期、人数、预算用户都说了，不弹需求卡：出发地没说就用记忆里的常住城市，"
+            return Map.of("skipped", "目的地、日期、人数、预算用户都说了，不弹需求卡：出发地没说就用页面上选的当前城市，再没有用记忆里的常住城市，"
                     + "直接进入下一步（出两三套方案让用户选；用户说了直接出行程就查价并 saveTripPlan）。");
         }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("destination", destination);
+        // 模型没填出发城市时，用页面上选的当前城市（不能和目的地同城）
+        String picked = turnFlags.city();
+        if ((origin == null || origin.isBlank()) && picked != null && (destination == null || !destination.startsWith(picked))) {
+            origin = picked;
+        }
         data.put("origin", origin);
         data.put("startDate", startDate);
         data.put("endDate", endDate);
@@ -302,6 +307,12 @@ public class TripTools {
                         changeNote == null ? (tripId == null ? "首次生成" : "修改") : changeNote, json(itinerary), true),
                 "AI");
         Trip trip = detail.trip();
+        // 新行程没填出发城市时，用页面上选的当前城市
+        String picked = turnFlags.city();
+        if (tripId == null && (origin == null || origin.isBlank()) && picked != null
+                && (destination == null || !destination.startsWith(picked))) {
+            origin = picked;
+        }
         tripService.setOrigin(trip.getId(), origin);
         billing.tripSaved(trip.getId(), tripId == null);
         // 后台补坐标，再把没安排的早午晚餐按顺路补上

@@ -57,4 +57,21 @@ class TurnFlagsTest {
             return null;
         });
     }
+
+    @Test
+    void remembersThePickedCityForTheTurn() {
+        TurnFlags flags = new TurnFlags();
+        flags.start("c1", "周末去哪玩", " 深圳 ");
+        assertThat(flags.city("c1")).isEqualTo("深圳");
+        assertThat(flags.city()).isNull();
+        CallRecorder.NOOP.withScope(new CallRecorder.Scope(1L, "c1", null), () -> {
+            assertThat(flags.city()).isEqualTo("深圳");
+            return null;
+        });
+        // 下一句没带城市（没选过），不沿用上一句的
+        flags.start("c1", "那去惠州呢");
+        assertThat(flags.city("c1")).isNull();
+        flags.start("c1", "随便", "");
+        assertThat(flags.city("c1")).isNull();
+    }
 }

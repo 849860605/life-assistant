@@ -73,10 +73,10 @@ public class ConversationController {
 
     /**
      * 发消息请求体：内容最长 4000 字；files 是这条消息带的上传文件 id，最多 5 个；
-     * chip 为 true 表示点的是上一条回答下面的快捷回复。
+     * chip 为 true 表示点的是上一条回答下面的快捷回复；city 是用户在页面顶部选的当前城市（没选过不传）。
      */
     public record SendMessageRequest(@NotBlank @Size(max = 4000) String content, @Size(max = 5) List<String> files,
-                                     Boolean chip) {
+                                     Boolean chip, @Size(max = 20) String city) {
     }
 
     /** POST /api/v1/conversations：新建一个无标题会话，标题在首轮对话后自动生成。 */
@@ -185,7 +185,7 @@ public class ConversationController {
         }
         CreditService.Charge charge = credits.spend(ctx.userId(), CreditService.CHAT, id, false);
         // 新的一轮：清掉上一轮工具打的标记（比如"正在规划"）
-        turnFlags.start(id, request.content());
+        turnFlags.start(id, request.content(), request.city());
         if (chip) {
             // 记下点了哪个快捷回复，以后看哪些有用
             try {

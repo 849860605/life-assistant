@@ -11,6 +11,11 @@ export function currentCity(): string {
   return uni.getStorageSync(CITY_KEY) || DEFAULT_CITY;
 }
 
+/** 用户自己选过的城市；没选过（顶栏显示的是默认城市）返回空串。 */
+export function pickedCity(): string {
+  return uni.getStorageSync(CITY_KEY) || "";
+}
+
 export function setCurrentCity(city: string) {
   uni.setStorageSync(CITY_KEY, city);
 }

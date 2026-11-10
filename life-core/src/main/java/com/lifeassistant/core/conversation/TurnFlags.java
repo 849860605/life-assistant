@@ -32,16 +32,33 @@ public class TurnFlags {
     /** 被拦下时给模型的话 */
     public static final String LIMIT_HINT = "工具调用次数已到上限，直接根据已有信息回答用户，不要再调用任何工具";
 
-    private record Turn(String input, Set<String> flags, long startedAt, Map<String, Integer> calls,
+    private record Turn(String input, String city, Set<String> flags, long startedAt, Map<String, Integer> calls,
                         Map<String, Integer> counters, Map<String, Object> attrs) {
     }
 
     /** 用户发了一条新消息：开始新的一轮，记下这句话。 */
     public void start(String conversationId, String input) {
+        start(conversationId, input, null);
+    }
+
+    /** 同上，city 是用户在页面顶部选的当前城市（没选过为空）。 */
+    public void start(String conversationId, String input, String city) {
         long now = System.currentTimeMillis();
         turns.values().removeIf(t -> now - t.startedAt() > TURN_MS);
-        turns.put(conversationId, new Turn(input == null ? "" : input, ConcurrentHashMap.newKeySet(), now,
-                new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>()));
+        turns.put(conversationId, new Turn(input == null ? "" : input, city == null || city.isBlank() ? null : city.trim(),
+                ConcurrentHashMap.newKeySet(), now, new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>()));
+    }
+
+    /** 这个会话这一轮用户在页面上选的当前城市；没选过或不在这一轮里时返回空。 */
+    public String city(String conversationId) {
+        Turn t = conversationId == null ? null : turns.get(conversationId);
+        return t != null && System.currentTimeMillis() - t.startedAt() <= TURN_MS ? t.city() : null;
+    }
+
+    /** 当前工具调用所属会话这一轮选的当前城市；没有时返回空。 */
+    public String city() {
+        Turn t = current();
+        return t == null ? null : t.city();
     }
 
     /** 在当前工具调用所属会话的这一轮打个标记。 */
