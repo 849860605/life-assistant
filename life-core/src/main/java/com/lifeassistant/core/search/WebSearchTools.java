@@ -24,6 +24,8 @@ public class WebSearchTools {
     private static final int MAX_SUMMARY = 500;
     /** 一轮对话里最多搜几次（每次会查两路） */
     static final int MAX_PER_TURN = 4;
+    /** 规划整份行程时最多搜几次（只搜当季玩法，多个目的地各一次） */
+    static final int MAX_WHEN_PLANNING = 2;
 
     private final WebSearchProvider searchProvider;
     private final com.lifeassistant.core.conversation.TurnFlags turnFlags;
@@ -36,13 +38,15 @@ public class WebSearchTools {
     public Map<String, Object> searchGuides(
             @ToolParam(description = "搜索词，例如：西安两日游攻略、泰山夜爬 避坑") String query,
             @ToolParam(description = "是否只要最近一年的内容；季节性、时效性强的问题填 true", required = false) Boolean recentOnly) {
-        if (turnFlags.planningOnly()) {
-            return Map.of("skipped", "规划完整行程时先不搜攻略，按常识把行程写出来；用户问到玩法、避坑时再搜。");
-        }
         if (!searchProvider.available()) {
             return Map.of("error", "联网搜索暂时不可用");
         }
-        if (turnFlags.bump("searchGuides") > MAX_PER_TURN) {
+        int times = turnFlags.bump("searchGuides");
+        // 规划时搜一两次当季玩法，让行程有当地特色；再多就慢了
+        if (turnFlags.planningOnly() && times > MAX_WHEN_PLANNING) {
+            return Map.of("skipped", "规划时只搜一两次当季玩法，用已经搜到的内容把行程写出来");
+        }
+        if (times > MAX_PER_TURN) {
             return Map.of("error", "本轮搜索次数已用完，用已经搜到的内容回答，不要再搜");
         }
         boolean recent = Boolean.TRUE.equals(recentOnly);

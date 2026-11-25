@@ -10,7 +10,7 @@
 
         <view class="nav">
           <view class="nav-item" :class="{ on: group === 'ask' }" @click="goAsk">问星络</view>
-          <view class="nav-item" :class="{ on: group === 'arrange' }" @click="go('/pages/schedule/schedule')">我的安排</view>
+          <view class="nav-item" :class="{ on: group === 'arrange' }" @click="go('/pages/schedule/schedule')">今天</view>
           <view class="nav-drop" @mouseenter="menu = true" @mouseleave="menu = false">
             <view class="nav-item" :class="{ on: group === 'travel' }" @click="go('/pages/travel/travel')">
               旅行服务 <Icon name="down" :size="12" :color="group === 'travel' ? 'var(--ink)' : 'var(--muted)'" />
@@ -55,7 +55,7 @@ import { currentCity, setCurrentCity } from "../utils/place";
 import { useWide } from "../utils/screen";
 
 /**
- * 页面外壳：电脑上是顶部导航（问星络、我的安排、旅行服务三个主入口，右边位置、收藏、头像），
+ * 页面外壳：电脑上是顶部导航（问星络、今天、旅行服务三个主入口，右边位置、收藏、头像），
  * 手机上不显示，导航交给底部标签栏。active 是当前页面的细分 key，按它算出高亮哪个主入口。
  * fill 为 true 时（电脑）整个外壳正好一屏高，内容区填满导航下面的空间，给对话这类自己滚动的页面用。
  */

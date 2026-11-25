@@ -25,6 +25,10 @@
 			"style": { "navigationBarTitleText": "行程详情" }
 		},
 		{
+			"path": "pages/share/share",
+			"style": { "navigationBarTitleText": "行程分享" }
+		},
+		{
 			"path": "pages/discover/discover",
 			"style": { "navigationBarTitleText": "发现" }
 		},
@@ -70,7 +74,7 @@
 		},
 		{
 			"path": "pages/schedule/schedule",
-			"style": { "navigationBarTitleText": "我的安排" }
+			"style": { "navigationBarTitleText": "今天" }
 		},
 		{
 			"path": "pages/weather/weather",
@@ -103,7 +107,7 @@
 		"height": "56px",
 		"list": [
 			{ "pagePath": "pages/chat/chat", "text": "问星络", "iconPath": "static/tab/home.png", "selectedIconPath": "static/tab/home-on.png" },
-			{ "pagePath": "pages/schedule/schedule", "text": "我的安排", "iconPath": "static/tab/schedule.png", "selectedIconPath": "static/tab/schedule-on.png" },
+			{ "pagePath": "pages/schedule/schedule", "text": "今天", "iconPath": "static/tab/schedule.png", "selectedIconPath": "static/tab/schedule-on.png" },
 			{ "pagePath": "pages/travel/travel", "text": "旅行服务", "iconPath": "static/tab/trip.png", "selectedIconPath": "static/tab/trip-on.png" },
 			{ "pagePath": "pages/me/me", "text": "我的", "iconPath": "static/tab/me.png", "selectedIconPath": "static/tab/me-on.png" }
 		]

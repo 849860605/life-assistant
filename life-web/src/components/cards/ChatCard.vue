@@ -4,12 +4,14 @@
   <HotelCard v-else-if="card.kind === 'hotels'" :data="card.data" />
   <TripCard v-else-if="card.kind === 'trip'" :data="card.data" />
   <TripChangeCard v-else-if="card.kind === 'trip_change'" :data="card.data" />
+  <EventAddedCard v-else-if="card.kind === 'event_added'" :data="card.data" />
   <PlanOptionsCard v-else-if="card.kind === 'plan_options'" :data="card.data" :active="active" :conversation-id="conversationId" @submit="emit('submit', $event)" />
   <RequirementCard v-else-if="card.kind === 'requirement'" :data="card.data" :active="active" @submit="emit('submit', $event)" />
 </template>
 
 <script setup lang="ts">
 import type { Card } from "../../api/types";
+import EventAddedCard from "./EventAddedCard.vue";
 import FlightCard from "./FlightCard.vue";
 import HotelCard from "./HotelCard.vue";
 import PlanOptionsCard from "./PlanOptionsCard.vue";

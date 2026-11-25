@@ -87,6 +87,10 @@ management:
 life:
   crypto:
     key: ${LIFE_CRYPTO_KEY:}
+  # 网站地址，推送点开的链接用。不填就用 SITE_DOMAINS 第一个域名拼 https；都没有就不带链接
+  site:
+    url: ${LIFE_SITE_URL:}
+    domains: ${SITE_DOMAINS:}
   bootstrap:
     username: ${LIFE_USERNAME:}
     password: ${LIFE_PASSWORD:}

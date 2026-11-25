@@ -39,4 +39,19 @@ class WebSearchToolsTest {
         CallRecorder.NOOP.withScope(new CallRecorder.Scope(1L, "c1", null),
                 () -> assertThat(tools.searchGuides("成都", false)).containsKey("xiaohongshu"));
     }
+
+    @Test
+    void planningSearchesOnlyForSeasonalHighlights() {
+        TurnFlags flags = new TurnFlags();
+        WebSearchTools tools = new WebSearchTools(fake, flags);
+        flags.start("c1", "12月去阿勒泰玩10天");
+        CallRecorder.NOOP.withScope(new CallRecorder.Scope(1L, "c1", null), () -> {
+            flags.mark(TurnFlags.PLANNING);
+            for (int i = 0; i < WebSearchTools.MAX_WHEN_PLANNING; i++) {
+                assertThat(tools.searchGuides("阿勒泰 12月 亲子 必玩 小众", true)).containsKey("xiaohongshu");
+            }
+            assertThat(tools.searchGuides("乌鲁木齐 美食", true)).containsKey("skipped");
+            return null;
+        });
+    }
 }

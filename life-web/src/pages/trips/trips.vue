@@ -1,7 +1,10 @@
 <template>
   <Shell active="trips">
     <view class="page-wrap">
-      <ArrangeTabs :model-value="'trips'" @update:model-value="toSchedule" />
+      <view class="head">
+        <text class="page-title">我的行程</text>
+        <text class="link" @click="toSchedule">‹ 回到今天</text>
+      </view>
       <TripsView ref="view" />
     </view>
   </Shell>
@@ -10,11 +13,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import ArrangeTabs from "../../components/ArrangeTabs.vue";
 import Shell from "../../components/Shell.vue";
 import TripsView from "../../components/TripsView.vue";
 
-/** 我的行程：「我的安排」的行程标签。列表内容在 TripsView 里，和日程页共用。 */
+/** 我的行程：单独的行程列表页，页头可以回到"今天"。列表内容在 TripsView 里，和日程页共用。 */
 const view = ref<InstanceType<typeof TripsView> | null>(null);
 let shown = false;
 
@@ -28,3 +30,8 @@ function toSchedule() {
   uni.reLaunch({ url: "/pages/schedule/schedule" });
 }
 </script>
+
+<style scoped>
+.head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.head .link { white-space: nowrap; }
+</style>

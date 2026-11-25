@@ -133,6 +133,35 @@
       <button class="btn ghost small self-start" :disabled="!brief.hasChannel || pushing" @click="pushBrief">{{ pushing ? "推送中…" : "现在推一条试试" }}</button>
     </view>
 
+    <!-- 出门提醒、前一晚推明天 -->
+    <view class="section-title">出门提醒</view>
+    <view class="card stack">
+      <view class="muted small">按"今天"页算好的出门时间推到手机：几点出门、路上多久、打车多少钱。路上变堵或者前一件事改晚了，会再推一次。</view>
+      <view class="row between">
+        <text>快出门时提醒我</text>
+        <switch :checked="dayRem.leaveEnabled" color="#2563EB" @change="toggleDayRem('leaveEnabled', $event)" />
+      </view>
+      <view class="row between">
+        <text>提前多久</text>
+        <picker :range="LEAD_TEXT" :value="LEADS.indexOf(dayRem.leaveLead)" @change="dayRem.leaveLead = LEADS[$event.detail.value]; saveDayRem()">
+          <view class="input picker">{{ LEAD_TEXT[LEADS.indexOf(dayRem.leaveLead)] }}</view>
+        </picker>
+      </view>
+      <view class="row between">
+        <text>前一晚推明天的安排</text>
+        <switch :checked="dayRem.eveningEnabled" color="#2563EB" @change="toggleDayRem('eveningEnabled', $event)" />
+      </view>
+      <view class="row between">
+        <text>推送时间</text>
+        <picker mode="time" :value="dayRem.eveningTime" @change="dayRem.eveningTime = $event.detail.value; saveDayRem()">
+          <view class="input picker">{{ dayRem.eveningTime }}</view>
+        </picker>
+      </view>
+      <view class="muted small">明天没有安排就不推。</view>
+      <view v-if="!dayRem.hasChannel" class="small warn-t">还没填 Bark Key，填好上面的推送才能收到</view>
+      <button class="btn ghost small self-start" :disabled="!dayRem.hasChannel || pushingTomorrow" @click="pushTomorrow">{{ pushingTomorrow ? "推送中…" : "现在推一条明天的试试" }}</button>
+    </view>
+
     <!-- 日历订阅 -->
     <view class="section-title">日历订阅</view>
     <view class="card stack">
@@ -171,11 +200,13 @@
         <button class="btn ghost small" @click="closeDelete">取消</button>
       </view>
     </view>
+    <IcpFooter />
   </view>
   </Shell>
 </template>
 
 <script setup lang="ts">
+import IcpFooter from "../../components/IcpFooter.vue";
 import Shell from "../../components/Shell.vue";
 import AddressList from "../../components/AddressList.vue";
 import { computed, reactive, ref } from "vue";
@@ -186,7 +217,7 @@ import { showError, toLogin } from "../../api/http";
 import ThemePicker from "../../components/ThemePicker.vue";
 import UserAvatar from "../../components/UserAvatar.vue";
 import { looksLikeEmail, passwordProblem } from "../../utils/password";
-import type { Brief, BriefSettings, MemoryCategory, MemoryItem, TokenView, UserView } from "../../api/types";
+import type { Brief, BriefSettings, DayReminderSettings, MemoryCategory, MemoryItem, TokenView, UserView } from "../../api/types";
 import { creditTotal, credits, refreshCredits } from "../../utils/credits";
 import { clearMediaTicket } from "../../utils/media";
 
@@ -297,6 +328,46 @@ const brief = reactive<BriefSettings>({ enabled: true, sendTime: "07:30", city: 
 const todayBrief = ref<Brief | null>(null);
 const pushing = ref(false);
 const wide = useWide();
+const LEADS = [0, 5, 10, 15, 20, 30];
+const LEAD_TEXT = LEADS.map((m) => (m ? `出门前 ${m} 分钟` : "到出门时间再推"));
+const dayRem = reactive<DayReminderSettings>({ leaveEnabled: true, leaveLead: 10, eveningEnabled: true, eveningTime: "21:00", hasChannel: false });
+const pushingTomorrow = ref(false);
+
+/** 读出门提醒设置；出错不影响页面其他部分 */
+async function loadDayRem() {
+  try {
+    Object.assign(dayRem, await api.dayReminders());
+  } catch (e) {
+    showError(e);
+  }
+}
+
+function toggleDayRem(key: "leaveEnabled" | "eveningEnabled", e: any) {
+  dayRem[key] = e.detail.value;
+  saveDayRem();
+}
+
+async function saveDayRem() {
+  try {
+    const { hasChannel, ...s } = dayRem;
+    Object.assign(dayRem, await api.saveDayReminders(s));
+    uni.showToast({ title: "已保存", icon: "success" });
+  } catch (e) {
+    showError(e);
+  }
+}
+
+async function pushTomorrow() {
+  pushingTomorrow.value = true;
+  try {
+    await api.pushTomorrow();
+    uni.showToast({ title: "已推送，看看手机", icon: "none" });
+  } catch (e) {
+    showError(e);
+  } finally {
+    pushingTomorrow.value = false;
+  }
+}
 
 /** 读简报设置和今天的内容；简报出错不影响页面其他部分 */
 async function loadBrief() {
@@ -347,6 +418,7 @@ onShow(async () => {
     showError(e);
   }
   loadBrief();
+  loadDayRem();
   refreshCredits();
 });
 
@@ -383,6 +455,7 @@ async function saveBark() {
     await api.configureBark(barkKey.value.trim());
     uni.showToast({ title: "已保存", icon: "success" });
     brief.hasChannel = true;
+    dayRem.hasChannel = true;
   } catch (e) {
     showError(e);
   }

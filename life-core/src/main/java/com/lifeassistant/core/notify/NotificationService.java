@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lifeassistant.common.error.BizException;
 import com.lifeassistant.common.error.ErrorCode;
 import com.lifeassistant.core.crypto.FieldCipher;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -22,15 +24,41 @@ public class NotificationService {
     private final FieldCipher cipher;
     private final ObjectMapper objectMapper;
     private final Map<String, Notifier> notifiers;
+    private final String siteUrl;
 
-    /** 按 Notifier.type() 建立渠道类型到实现的索引。 */
+    /**
+     * 按 Notifier.type() 建立渠道类型到实现的索引。
+     * 网站地址优先用 life.site.url，没配就用 SITE_DOMAINS 里第一个域名（部署时申请证书用的那个）拼 https。
+     */
     public NotificationService(NotifyChannelMapper channelMapper, NotificationRecordMapper recordMapper,
-                               FieldCipher cipher, ObjectMapper objectMapper, List<Notifier> notifiers) {
+                               FieldCipher cipher, ObjectMapper objectMapper, List<Notifier> notifiers,
+                               @Value("${life.site.url:}") String siteUrl,
+                               @Value("${life.site.domains:}") String siteDomains) {
         this.channelMapper = channelMapper;
         this.recordMapper = recordMapper;
         this.cipher = cipher;
         this.objectMapper = objectMapper;
         this.notifiers = notifiers.stream().collect(Collectors.toMap(Notifier::type, Function.identity()));
+        this.siteUrl = siteUrl(siteUrl, siteDomains);
+    }
+
+    /** 网站地址，去掉结尾的 /；都没配返回 null。 */
+    static String siteUrl(String url, String domains) {
+        if (StringUtils.hasText(url)) {
+            return url.trim().replaceAll("/+$", "");
+        }
+        if (StringUtils.hasText(domains)) {
+            return "https://" + domains.trim().split("\\s+")[0];
+        }
+        return null;
+    }
+
+    /** 站内路径（以 / 开头）补成完整网址，网页是 hash 路由所以加 /#；没配网站地址就不带链接。其他链接原样返回。 */
+    static String link(String siteUrl, String url) {
+        if (url == null || !url.startsWith("/")) {
+            return url;
+        }
+        return siteUrl == null ? null : siteUrl + "/#" + url;
     }
 
     /** 设置或更新用户的 Bark 设备 key：配置 JSON 加密后存库，并把该渠道重新置为启用。 */
@@ -76,6 +104,7 @@ public class NotificationService {
         if (channels.isEmpty()) {
             throw new BizException(ErrorCode.BAD_REQUEST, "还没有设置推送渠道，请先在\"我的\"里填写 Bark 设备 key");
         }
+        notice = new Notice(notice.title(), notice.body(), notice.group(), link(siteUrl, notice.url()), notice.level());
         RuntimeException lastError = null;
         int succeeded = 0;
         for (NotifyChannel channel : channels) {

@@ -1,8 +1,51 @@
 <template>
   <Shell :active="tab === 'trips' ? 'trips' : 'schedule'">
   <view class="page-wrap arrange">
-    <ArrangeTabs v-model="tab" />
-    <TripsView v-if="tab === 'trips'" ref="tripsView" />
+    <template v-if="tab === 'trips'">
+      <view class="head">
+        <text class="page-title">我的行程</text>
+        <text class="link" @click="backToToday">‹ 回到今天</text>
+      </view>
+      <TripsView ref="tripsView" />
+    </template>
+    <template v-else>
+    <view class="head">
+      <view class="head-text">
+        <view class="page-title">{{ title }}</view>
+        <view class="page-sub">{{ sub }}</view>
+      </view>
+      <view class="seg" role="tablist">
+        <view class="seg-item" :class="{ on: view === 'day' && date === today }" role="tab" @click="pickDay(today)">今天</view>
+        <view class="seg-item" :class="{ on: view === 'day' && date === tomorrow }" role="tab" @click="pickDay(tomorrow)">明天</view>
+        <view class="seg-item" :class="{ on: view === 'week' }" role="tab" @click="openWeek">本周</view>
+        <view class="seg-item" :class="{ on: view === 'all' }" role="tab" @click="openAll">全部</view>
+      </view>
+    </view>
+
+    <!-- 某一天：时间线；电脑上右边是地图和本周 -->
+    <view v-if="view === 'day'" class="day-wrap" :class="{ wide }">
+      <view class="day-main">
+        <DayTimeline :agenda="agenda" :is-today="date === today" :tomorrow="tomorrowAgenda" @open="openEntry" @tomorrow="pickDay(tomorrow)" />
+      </view>
+      <view v-if="wide" class="day-side">
+        <RouteMap v-if="stops.length" :stops="stops" color="0071E3" :w="640" :h="420" empty-text="这天的安排没有地点" />
+        <view v-else class="card muted map-empty">这天的安排没有地点，地图上没有可画的</view>
+        <view class="section-title">本周</view>
+        <WeekView strip :start="weekOf(date)" :today="today" :active="date" @pick="pickDay" />
+      </view>
+    </view>
+
+    <!-- 本周：每天一行，点进去看那天 -->
+    <template v-else-if="view === 'week'">
+      <view class="week-nav">
+        <text class="link" @click="weekStart = addDays(weekStart, -7)">‹ 上一周</text>
+        <text class="muted">{{ weekRange }}</text>
+        <text class="link" @click="weekStart = addDays(weekStart, 7)">下一周 ›</text>
+      </view>
+      <WeekView ref="weekView" :start="weekStart" :today="today" @pick="pickDay" />
+    </template>
+
+    <!-- 全部：原来的日程列表和新建表单 -->
     <template v-else>
     <view class="top">
       <text class="muted">未来 60 天</text>
@@ -47,6 +90,13 @@
       </view>
     </view>
     </template>
+
+    </template>
+  </view>
+
+  <!-- 加一件事：跟星络说，或者手动填 -->
+  <view v-if="tab !== 'trips'" class="fab" :class="{ wide }" aria-label="加一件事" @click="addOne">
+    <Icon name="plus" :size="24" color="#fff" />
   </view>
 
   <view v-if="detail" class="sheet-mask" @click.self="closeDetail">
@@ -78,13 +128,16 @@ import { computed, reactive, ref, watch } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { api } from "../../api";
 import { showError } from "../../api/http";
-import type { AgendaEntry, ScheduleEvent } from "../../api/types";
+import type { AgendaEntry, ScheduleEvent, TodayAgenda, WeatherToday } from "../../api/types";
 import Icon from "../../components/Icon.vue";
-import ArrangeTabs from "../../components/ArrangeTabs.vue";
+import DayTimeline from "../../components/DayTimeline.vue";
+import RouteMap from "../../components/RouteMap.vue";
 import TripsView from "../../components/TripsView.vue";
-import { dayLabel, hm, toOffsetIso, ymd } from "../../utils/format";
-import { currentCity } from "../../utils/place";
-import { canGo, leaveText, navigate, searchPlace, takePendingEvent, takeTaxi, taxiText } from "../../utils/today";
+import WeekView from "../../components/WeekView.vue";
+import { addDays, dayLabel, hm, mdw, toOffsetIso, ymd } from "../../utils/format";
+import { currentCity, type MapStop } from "../../utils/place";
+import { useWide } from "../../utils/screen";
+import { canGo, leaveText, navigate, openEventLater, searchPlace, takePendingEvent, takeTaxi, taxiText } from "../../utils/today";
 
 const SOURCE: Record<string, string> = { TRAVEL: "出游", FITNESS: "健身", AI: "助手" };
 const REMINDS: { label: string; minutes: number | null }[] = [
@@ -119,27 +172,166 @@ const detail = ref<ScheduleEvent | null>(null);
 const detailEntry = ref<AgendaEntry | null>(null);
 const city = currentCity();
 
-/** 「我的安排」当前标签：日程或行程；链接带 ?tab=trips 时直接看行程 */
+/** 页面看的是安排还是行程：链接带 ?tab=trips 时看行程（"我的行程"入口都进这里） */
 const tab = ref<"schedule" | "trips">("schedule");
 const tripsView = ref<InstanceType<typeof TripsView> | null>(null);
 let shown = false;
 
+const wide = useWide();
+const today = ymd(new Date());
+const tomorrow = addDays(today, 1);
+const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+/** 安排看哪种：某一天的时间线、本周、全部日程列表；date 是看的那天 */
+const view = ref<"day" | "week" | "all">("day");
+const date = ref(today);
+const weekStart = ref(weekOf(today));
+const agenda = ref<TodayAgenda | null>(null);
+const weather = ref<WeatherToday | null>(null);
+const weekView = ref<InstanceType<typeof WeekView> | null>(null);
+/** 明天的安排：只在今天的事都结束了（或今天没有）时读，用来预告明天 */
+const tomorrowAgenda = ref<TodayAgenda | null>(null);
+
 onLoad((q) => {
   if (q?.tab === "trips") tab.value = "trips";
-  if (q?.new) showForm.value = true;
+  if (q?.new) {
+    view.value = "all";
+    showForm.value = true;
+  }
+  if (q?.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date)) date.value = q.date;
+  // 从推送点进来的（出门提醒、日程提醒）：打开那条日程
+  if (q?.event && /^\d+$/.test(q.event)) openEventLater(Number(q.event));
 });
 
-// 回到页面时刷新当前标签（第一次由各自加载）
+// 回到页面时刷新当前看的内容（行程第一次由组件自己加载）
 onShow(() => {
   if (tab.value === "trips") {
     if (shown) tripsView.value?.load();
-  } else load();
+  } else refresh();
   shown = true;
 });
 
 watch(tab, (t) => {
-  if (t === "schedule" && !loaded.value) load();
+  if (t === "schedule") refresh();
 });
+
+/** 按当前看的内容重新加载：某天读那天的安排，本周让周视图重读，全部读 60 天日程 */
+function refresh() {
+  if (view.value === "day") loadDay();
+  else if (view.value === "week") weekView.value?.load();
+  else load();
+}
+
+/** 读某天的安排（带路程和来不及的标记）；今天顺便读天气 */
+async function loadDay() {
+  const d = date.value;
+  agenda.value = null;
+  if (d === today) tomorrowAgenda.value = null;
+  try {
+    const a = await api.today(city, d === today ? undefined : d);
+    if (d === date.value) agenda.value = a;
+    if (d === today && a.entries.every((e) => e.past)) {
+      api.today(city, tomorrow).then((t) => (tomorrowAgenda.value = t)).catch(() => {});
+    }
+    // 首页点了某件事、或从推送点进来的：打开它的详情
+    const p = takePendingEvent();
+    if (p) {
+      const list = await api.events(d, addDays(d, 1));
+      detail.value = list.find((x) => x.id === p.id) || null;
+      detailEntry.value = p.entry || a.entries.find((x) => x.kind === "EVENT" && x.id === String(p.id)) || null;
+    }
+  } catch (e) {
+    showError(e);
+    agenda.value = { date: d, entries: [], trip: null, home: null };
+  }
+  if (d === today && !weather.value) api.weatherToday(city).then((w) => (weather.value = w)).catch(() => {});
+}
+
+/** 那天所在那周的周一 */
+function weekOf(day: string): string {
+  const w = mdw(new Date(day + "T00:00:00+08:00")).week;
+  return addDays(day, -((w + 6) % 7));
+}
+
+function pickDay(d: string) {
+  view.value = "day";
+  date.value = d;
+  loadDay();
+}
+
+function openWeek() {
+  view.value = "week";
+  weekStart.value = weekOf(date.value);
+}
+
+function openAll() {
+  view.value = "all";
+  load();
+}
+
+function backToToday() {
+  tab.value = "schedule";
+  view.value = "day";
+  date.value = today;
+}
+
+/** 标题：某天是"今天 · 11月13日 周四"，本周、全部各有自己的 */
+const title = computed(() => {
+  if (view.value === "week") return "本周";
+  if (view.value === "all") return "全部日程";
+  return dayLabel(new Date(date.value + "T00:00:00+08:00"));
+});
+
+const sub = computed(() => {
+  if (view.value === "week") return "每天几件事，点进去看那天怎么走";
+  if (view.value === "all") return "未来 60 天，可以新建和删除";
+  const w = weather.value;
+  if (date.value === today && w) return `${city} · ${w.text} ${w.tempMin}–${w.tempMax}°C`;
+  return city;
+});
+
+const weekRange = computed(() => {
+  const a = mdw(new Date(weekStart.value + "T00:00:00+08:00"));
+  const b = mdw(new Date(addDays(weekStart.value, 6) + "T00:00:00+08:00"));
+  return `${a.month}月${a.day}日 – ${a.month === b.month ? "" : b.month + "月"}${b.day}日 · ${WEEK[1]}到${WEEK[0]}`;
+});
+
+/** 电脑版地图上的点：有坐标的各项，按时间顺序连线 */
+const stops = computed<MapStop[]>(() =>
+  (agenda.value?.entries || [])
+    .filter((e) => e.lng != null && e.lat != null && e.time !== "全天")
+    .map((e) => ({ id: e.kind + e.id, name: e.title, lng: e.lng as number, lat: e.lat as number })),
+);
+
+/** 点时间线上的一项：行程项去行程详情，日程打开详情（带上算好的路程） */
+async function openEntry(e: AgendaEntry) {
+  if (e.kind === "TRIP" && e.tripId) {
+    uni.navigateTo({ url: `/pages/trips/detail?id=${e.tripId}` });
+    return;
+  }
+  try {
+    const list = await api.events(date.value, addDays(date.value, 1));
+    detail.value = list.find((x) => String(x.id) === e.id) || null;
+    detailEntry.value = detail.value ? e : null;
+  } catch (err) {
+    showError(err);
+  }
+}
+
+/** 右下角"＋"：跟星络说（去对话页）或者手动填写（全部日程的新建表单） */
+function addOne() {
+  uni.showActionSheet({
+    itemList: ["跟星络说", "手动填写"],
+    success: (res) => {
+      if (res.tapIndex === 0) {
+        uni.switchTab({ url: "/pages/chat/chat" });
+      } else {
+        openAll();
+        showForm.value = true;
+      }
+    },
+  });
+}
 
 /** 读今天起 60 天内的日程；首页点了某一项进来的，读完打开它的详情。 */
 async function load() {
@@ -223,7 +415,7 @@ function remove(e: ScheduleEvent) {
       try {
         await api.deleteEvent(e.id);
         closeDetail();
-        await load();
+        refresh();
       } catch (err) {
         showError(err);
       }
@@ -233,6 +425,17 @@ function remove(e: ScheduleEvent) {
 </script>
 
 <style scoped>
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.head-text { display: flex; flex-direction: column; gap: 2px; }
+.head .link { white-space: nowrap; }
+.day-wrap { display: flex; flex-direction: column; gap: 16px; }
+.day-wrap.wide { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.day-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 72px; }
+.day-side .section-title { margin: 4px 2px -4px; }
+.map-empty { padding: 40px 16px; text-align: center; }
+.week-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+.fab { position: fixed; right: 20px; bottom: calc(var(--window-bottom, 0px) + 20px + env(safe-area-inset-bottom, 0px)); z-index: 50; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); cursor: pointer; }
+.fab.wide { right: 40px; bottom: 40px; }
 .top { display: flex; align-items: center; justify-content: space-between; margin: 0 4px; }
 .top .btn { margin: 0; }
 .form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }

@@ -781,8 +781,53 @@ async function saveInfo() {
   }
 }
 
-/** 分享：把行程整理成一段文字复制下来，发给同行的人（没有公开链接，别人看不到你的账号数据） */
-function share() {
+/** 分享：生成游客链接复制给别人（只含行程本身，没有金额和预约标记），也可以只复制文字；随时能关闭分享 */
+async function share() {
+  const t = trip.value;
+  if (!t) return;
+  let token: string | null = null;
+  try {
+    token = (await api.tripShareStatus(tripId.value)).token;
+  } catch (e) {
+    return showError(e);
+  }
+  const items = token
+    ? ["复制分享链接", "复制行程文字", "关闭分享"]
+    : ["生成分享链接并复制", "复制行程文字"];
+  uni.showActionSheet({
+    itemList: items,
+    success: (r) => {
+      void shareAction(r.tapIndex, token);
+    },
+  });
+}
+
+async function shareAction(index: number, token: string | null) {
+  try {
+    if (index === 0) {
+      copyShareLink(token || (await api.openTripShare(tripId.value)).token);
+    } else if (index === 1) {
+      copyShareText();
+    } else if (index === 2) {
+      await api.closeTripShare(tripId.value);
+      uni.showToast({ title: "已关闭分享，链接失效", icon: "none" });
+    }
+  } catch (e) {
+    showError(e);
+  }
+}
+
+/** 链接拼 hash 路由的分享页，谁打开都能看（只读） */
+function copyShareLink(token: string) {
+  uni.setClipboardData({
+    data: `${location.origin}${location.pathname}#/pages/share/share?token=${token}`,
+    success: () => uni.showToast({ title: "链接已复制，发给谁都能打开看", icon: "none" }),
+    fail: () => uni.showToast({ title: "复制失败", icon: "none" }),
+  });
+}
+
+/** 把行程整理成一段文字复制下来，粘到微信里发 */
+function copyShareText() {
   const t = trip.value;
   if (!t) return;
   const lines = [`${t.title}`, `${cnDate(t.startDate)} – ${cnDate(t.endDate)}${t.people ? ` · ${t.people} 人` : ""}${t.destination ? ` · ${t.destination}` : ""}`];

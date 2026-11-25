@@ -35,6 +35,8 @@ public class AmapPlaceService {
     public static final String HOTEL_TYPES = "100000";
 
     private static final long CACHE_MILLIS = 24 * 3600 * 1000L;
+    /** 按当前路况算的驾车路线只缓存这么久 */
+    private static final long LIVE_MILLIS = 10 * 60 * 1000L;
     private static final int CACHE_SIZE = 2000;
     private static final long MIN_INTERVAL_MILLIS = 220;
     /** 静态地图一条折线最多放这么多个点，多了 URL 太长 */
@@ -184,11 +186,20 @@ public class AmapPlaceService {
         return Optional.ofNullable(point);
     }
 
-    /** 两点间驾车路线，查不到返回空。 */
+    /** 两点间驾车路线，查不到返回空。结果缓存一天，适合估个大概。 */
     public Optional<Route> driving(double[] from, double[] to) {
+        return driving(from, to, CACHE_MILLIS);
+    }
+
+    /** 两点间驾车路线，按现在的路况：同一段路十分钟内只查一次。快出门时用。 */
+    public Optional<Route> drivingLive(double[] from, double[] to) {
+        return driving(from, to, LIVE_MILLIS);
+    }
+
+    private Optional<Route> driving(double[] from, double[] to, long maxAge) {
         String origin = coord(from[0], from[1]);
         String destination = coord(to[0], to[1]);
-        Route route = cached("drive|" + origin + "|" + destination, () -> {
+        Route route = cached("drive|" + origin + "|" + destination, maxAge, () -> {
             JsonNode body = get("/v3/direction/driving", "origin", origin, "destination", destination,
                     "strategy", "0", "extensions", "all").path("route");
             JsonNode path = body.path("paths").path(0);
@@ -571,10 +582,15 @@ public class AmapPlaceService {
         return s == null ? "" : s;
     }
 
-    @SuppressWarnings("unchecked")
     private <T> T cached(String cacheKey, Supplier<T> loader) {
+        return cached(cacheKey, CACHE_MILLIS, loader);
+    }
+
+    /** 缓存里有、且不超过 maxAge 毫秒的直接用，否则重新查并放回缓存。 */
+    @SuppressWarnings("unchecked")
+    private <T> T cached(String cacheKey, long maxAge, Supplier<T> loader) {
         Cached hit = cache.get(cacheKey);
-        if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_MILLIS) {
+        if (hit != null && System.currentTimeMillis() - hit.at() < maxAge) {
             return (T) hit.value();
         }
         T value = loader.get();

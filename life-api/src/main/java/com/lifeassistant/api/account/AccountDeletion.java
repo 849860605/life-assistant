@@ -42,6 +42,8 @@ public class AccountDeletion {
             "DELETE FROM t_favorite WHERE user_id = ?",
             "DELETE FROM t_trip WHERE user_id = ?",
             "DELETE FROM t_user_address WHERE user_id = ?",
+            "DELETE FROM t_day_reminder_setting WHERE user_id = ?",
+            "DELETE FROM t_leave_notice WHERE user_id = ?",
             "DELETE FROM t_space_member WHERE user_id = ?");
 
     private final JdbcTemplate jdbc;

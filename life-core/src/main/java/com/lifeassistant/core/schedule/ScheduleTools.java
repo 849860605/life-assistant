@@ -2,6 +2,7 @@ package com.lifeassistant.core.schedule;
 
 import com.lifeassistant.common.auth.UserCtx;
 import com.lifeassistant.core.auth.ToolContexts;
+import com.lifeassistant.core.card.CardHub;
 import com.lifeassistant.core.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -15,6 +16,8 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,14 +27,17 @@ import java.util.Map;
 public class ScheduleTools {
 
     private static final DateTimeFormatter INPUT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final ScheduleService scheduleService;
     private final UserService userService;
     private final ObjectProvider<TripOwnership> tripOwnership;
+    private final CardHub cards;
 
     /**
      * 时间按用户时区解析；end 为空或空白视为未知。带 tripId 的记为出游日程并关联行程，删行程时一起删。
      * tripId 不是当前用户的行程（或没装出游模块）时当没填，按普通日程建。
+     * 建好后发一张卡片给用户核对（时间、地点、路上多久、和别的事撞没撞），卡片上能撤销；撞了的事也告诉模型。
      */
     @Tool(description = "新建一条日程，可以顺便设置提前多少分钟推送提醒到用户手机。行程相关的提醒要带上 tripId。")
     public Map<String, Object> createEvent(
@@ -54,8 +60,50 @@ public class ScheduleTools {
                 title, parse(start, zone), end == null || end.isBlank() ? null : parse(end, zone),
                 location, null, tripId == null ? "AI" : "TRAVEL", tripId == null ? null : tripId.toString(),
                 remindMinutesBefore));
-        return Map.of("eventId", event.getId(), "title", event.getTitle(), "start", start,
-                "remind", remindMinutesBefore == null ? "不提醒" : "提前 " + remindMinutesBefore + " 分钟");
+        String remind = remindMinutesBefore == null || remindMinutesBefore < 0 ? "不提醒" : "提前 " + remindMinutesBefore + " 分钟";
+        List<Map<String, Object>> clashes = clashes(ctx, event, zone);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("eventId", event.getId());
+        out.put("title", event.getTitle());
+        out.put("start", start);
+        out.put("remind", remind);
+        if (!clashes.isEmpty()) {
+            out.put("clashes", clashes);
+        }
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("eventId", event.getId());
+        card.put("title", event.getTitle());
+        card.put("date", event.getStartAt().atZoneSameInstant(zone).toLocalDate().toString());
+        card.put("start", event.getStartAt().atZoneSameInstant(zone).format(HM));
+        card.put("end", event.getEndAt() == null ? null : event.getEndAt().atZoneSameInstant(zone).format(HM));
+        card.put("location", event.getLocation());
+        card.put("remind", remind);
+        card.put("clashes", clashes);
+        if (cards.emit("event_added", card, "已新建日程：" + start + " " + event.getTitle())) {
+            out.put("card", "已经用卡片给用户看了时间、地点、路上多久，卡片上能撤销。回答里一句话复述就好；"
+                    + (clashes.isEmpty() ? "" : "和 clashes 里的事时间撞了，要提醒用户、问要不要调整；"));
+        }
+        return out;
+    }
+
+    /** 同一天里和这件事时间重叠的其他日程（没写结束时间的按一小时算），全天的不算。 */
+    private List<Map<String, Object>> clashes(UserCtx ctx, ScheduleEvent event, ZoneId zone) {
+        LocalDate day = event.getStartAt().atZoneSameInstant(zone).toLocalDate();
+        OffsetDateTime start = event.getStartAt();
+        OffsetDateTime end = event.getEndAt() == null ? start.plusHours(1) : event.getEndAt();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ScheduleEvent e : scheduleService.list(ctx, day.atStartOfDay(zone).toOffsetDateTime(),
+                day.plusDays(1).atStartOfDay(zone).toOffsetDateTime())) {
+            if (e.getId().equals(event.getId()) || Boolean.TRUE.equals(e.getAllDay())) {
+                continue;
+            }
+            OffsetDateTime otherEnd = e.getEndAt() == null ? e.getStartAt().plusHours(1) : e.getEndAt();
+            if (e.getStartAt().isBefore(end) && start.isBefore(otherEnd)) {
+                out.add(Map.of("title", e.getTitle(), "time", e.getStartAt().atZoneSameInstant(zone).format(HM)
+                        + (e.getEndAt() == null ? "" : "–" + e.getEndAt().atZoneSameInstant(zone).format(HM))));
+            }
+        }
+        return out;
     }
 
     /** 两端日期都包含，按用户时区换算成 [fromDate 0 点, toDate 次日 0 点)。 */

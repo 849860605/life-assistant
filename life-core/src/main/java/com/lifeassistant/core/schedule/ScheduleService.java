@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lifeassistant.common.auth.UserCtx;
 import com.lifeassistant.common.error.BizException;
 import com.lifeassistant.common.error.ErrorCode;
+import com.lifeassistant.core.notify.AppLinks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +50,8 @@ public class ScheduleService {
         if (request.remindMinutesBefore() != null && request.remindMinutesBefore() >= 0) {
             OffsetDateTime remindAt = request.startAt().minusMinutes(request.remindMinutesBefore());
             String body = request.location() == null ? null : "地点：" + request.location();
-            createReminder(ctx.userId(), event.getId(), event.getTitle(), body, null, "active", remindAt);
+            createReminder(ctx.userId(), event.getId(), event.getTitle(), body,
+                    AppLinks.schedule(request.startAt().toLocalDate(), event.getId()), "active", remindAt);
         }
         return event;
     }

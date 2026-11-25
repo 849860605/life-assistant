@@ -271,6 +271,17 @@ export interface Itinerary {
   checking?: Record<string, string> | null;
 }
 
+/** 分享链接打开的只读行程（游客视角）：后端脱敏过，没有金额、预约标记和账号信息 */
+export interface SharedTrip {
+  title: string;
+  tripType: Trip["tripType"];
+  destination: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  people?: number | null;
+  itinerary: Itinerary;
+}
+
 /** 高德地点 */
 export interface Place {
   id: string;
@@ -849,6 +860,15 @@ export interface UploadView {
 }
 
 /** 每日简报的设置：city 为空时 suggestedCity 是从记忆里猜的常住城市 */
+/** 出门提醒和前一晚推明天的设置；leaveLead 是出门前几分钟推，eveningTime 是 HH:mm */
+export interface DayReminderSettings {
+  leaveEnabled: boolean;
+  leaveLead: number;
+  eveningEnabled: boolean;
+  eveningTime: string;
+  hasChannel: boolean;
+}
+
 export interface BriefSettings {
   enabled: boolean;
   sendTime: string;
@@ -866,7 +886,8 @@ export interface Brief {
 
 /**
  * 今日安排的一项：kind 是 EVENT（日程）或 TRIP（行程里的一项）；time、end 是 HH:mm（全天为"全天"）；
- * lng、lat 有值才能导航；minutes、taxi 是从 from 过去的路程和打车费估算，mode 是这段路怎么走，leaveAt 是建议出发时间。
+ * lng、lat 有值才能导航；minutes、taxi 是从 from 过去的路程和打车费估算，mode 是这段路怎么走，leaveAt 是建议出发时间；
+ * late 是上一件事结束再走会晚到几分钟（赶得上为空）；past 是已经结束（按结束时间算），ongoing 是开始了还没结束。
  */
 export interface AgendaEntry {
   kind: "EVENT" | "TRIP";
@@ -886,6 +907,8 @@ export interface AgendaEntry {
   leaveAt?: string | null;
   past: boolean;
   tripId?: number | null;
+  late?: number | null;
+  ongoing?: boolean;
 }
 
 /** 首页的今日安排：今天的各项、进行中的旅行（第几天）、算出发时间用的家庭地址 */

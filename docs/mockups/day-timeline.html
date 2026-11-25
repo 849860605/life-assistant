@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>星络「今天」设计稿</title>
+<style>
+/* 布局：页面总览表在上，下面按底部四个标签分组，每组一排手机画面，窄屏竖排；配色和字体沿用 life-web/src/App.vue 的变量 */
+:root {
+  color-scheme: light;
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f5;
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #e3e3e8;
+  --accent: #0071e3;
+  --accent-ink: #ffffff;
+  --accent-soft: #eaf2fd;
+  --danger: #c4372b;
+  --danger-soft: #fbeceb;
+  --price: #c2410c;
+  --ok: #1d8348;
+  --ok-soft: #e7f5ec;
+  --warn: #a15c00;
+  --warn-soft: #fdf3e2;
+  --family: #6e4bb8;
+  --family-soft: #f1ecfa;
+  --frame: #1d1d1f;
+  --dim: rgba(0, 0, 0, 0.32);
+  --lock-a: #23324a;
+  --lock-b: #4a3a5e;
+  --map-land: #eef1ec;
+  --map-road: #ffffff;
+  --map-water: #d6e6f5;
+  --radius: 12px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #000000; --surface: #1c1c1e; --surface-2: #2c2c2e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a;
+    --accent: #2997ff; --accent-soft: #0f2a47; --danger: #ff6b5e; --danger-soft: #3a1d1a; --price: #ff9f5a;
+    --ok: #4cd18a; --ok-soft: #12301f; --warn: #f5b84a; --warn-soft: #3a2a10; --family: #b9a0ea; --family-soft: #2a2140;
+    --frame: #3a3a3c; --dim: rgba(0, 0, 0, 0.55); --map-land: #1f2421; --map-road: #3a3d40; --map-water: #1b2a3a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000; --surface: #1c1c1e; --surface-2: #2c2c2e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a;
+  --accent: #2997ff; --accent-soft: #0f2a47; --danger: #ff6b5e; --danger-soft: #3a1d1a; --price: #ff9f5a;
+  --ok: #4cd18a; --ok-soft: #12301f; --warn: #f5b84a; --warn-soft: #3a2a10; --family: #b9a0ea; --family-soft: #2a2140;
+  --frame: #3a3a3c; --dim: rgba(0, 0, 0, 0.55); --map-land: #1f2421; --map-road: #3a3d40; --map-water: #1b2a3a;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font);
+  font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 1640px; margin: 0 auto;
+  padding-block: 32px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 40px;
+}
+.intro { max-width: 820px; display: flex; flex-direction: column; gap: 8px; }
+.intro h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; text-wrap: balance; }
+.intro p { margin: 0; color: var(--muted); font-size: 15px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+/* 页面总览表 */
+.map-wrap { overflow-x: auto; }
+table.sitemap { border-collapse: collapse; min-width: 760px; width: 100%; max-width: 1100px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+.sitemap th, .sitemap td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.sitemap th { background: var(--surface-2); font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+.sitemap tr:last-child td { border-bottom: none; }
+.sitemap td.tab { font-weight: 600; white-space: nowrap; }
+.sitemap td.desc { color: var(--muted); }
+.sitemap a { color: var(--accent); text-decoration: none; }
+.st { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.st.new { background: var(--accent-soft); color: var(--accent); }
+.st.mod { background: var(--warn-soft); color: var(--warn); }
+.st.same { background: var(--surface-2); color: var(--muted); }
+.st.later { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+
+.group { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 16px; }
+.group-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+.group-head p { margin: 2px 0 0; color: var(--muted); }
+
+.screens { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 14px; width: 360px; max-width: 100%; }
+.cap h3 { margin: 0 0 4px; font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cap ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 2px; }
+.cap b { color: var(--ink); font-weight: 600; }
+
+/* 手机外框 */
+.phone {
+  width: 360px; max-width: 100%; min-height: 760px; border: 10px solid var(--frame); border-radius: 44px;
+  background: var(--bg); overflow: hidden; position: relative; display: flex; flex-direction: column;
+}
+.status { height: 40px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+.screen { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.navbar { height: 40px; display: flex; align-items: center; justify-content: center; position: relative; font-weight: 600; font-size: 16px; flex-shrink: 0; }
+.navbar .back { position: absolute; left: 14px; color: var(--accent); font-weight: 400; font-size: 15px; }
+.navbar .act { position: absolute; right: 14px; color: var(--accent); font-weight: 400; font-size: 15px; }
+
+/* 通用小件，与 App.vue 一致 */
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.chip.work { background: var(--accent-soft); color: var(--accent); }
+.chip.family { background: var(--family-soft); color: var(--family); }
+.chip.life { background: var(--ok-soft); color: var(--ok); }
+.chip.ai { background: transparent; border: 1px dashed var(--muted); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.danger { background: var(--danger-soft); color: var(--danger); }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border-radius: 8px; font-size: 14px; font-weight: 500; background: var(--accent); color: var(--accent-ink); border: none; font-family: inherit; white-space: nowrap; }
+.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+.btn.sm { height: 28px; font-size: 12px; padding: 0 10px; }
+.btn.block { width: 100%; height: 42px; font-size: 15px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.section-title { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 4px 2px -4px; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.list .row { padding: 11px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.list .row:last-child { border-bottom: none; }
+.list .row .l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.list .row .l span:last-child:not(:first-child) { font-size: 12px; color: var(--muted); }
+.list .row .r { color: var(--muted); font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.toggle { width: 40px; height: 24px; border-radius: 12px; background: var(--line); position: relative; flex-shrink: 0; }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.toggle.on { background: var(--ok); }
+.toggle.on::after { left: 18px; }
+
+/* 今天 */
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding-top: 4px; }
+.head .date { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.head .sub { font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); gap: 2px; }
+.seg span { padding: 4px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.seg span.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.summary { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.next { background: var(--accent); color: var(--accent-ink); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.next .label { font-size: 12px; opacity: .85; letter-spacing: .04em; }
+.next .big { font-size: 26px; font-weight: 700; line-height: 1.15; }
+.next .line { font-size: 13px; opacity: .92; }
+.next .acts { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.next .acts .btn { background: rgba(255,255,255,.2); color: #fff; height: 30px; font-size: 13px; }
+
+.tl { display: flex; flex-direction: column; }
+.ev { display: grid; grid-template-columns: 44px 1fr; gap: 10px; }
+.ev .t { font-size: 13px; font-weight: 600; text-align: right; padding-top: 10px; font-variant-numeric: tabular-nums; }
+.ev .t small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; border-left-width: 3px; }
+.card.work { border-left-color: var(--accent); }
+.card.family { border-left-color: var(--family); }
+.card.life { border-left-color: var(--ok); }
+.card.ai { border-style: dashed; border-left-style: solid; border-left-color: var(--muted); }
+.card .name { font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.card .place { font-size: 12px; color: var(--muted); }
+.card.conflict { border-color: var(--warn); border-left-color: var(--family); }
+
+.leg { display: grid; grid-template-columns: 44px 1fr; gap: 10px; }
+.leg .rail { display: flex; justify-content: flex-end; }
+.leg .rail i { width: 2px; margin-right: 6px; background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px); }
+.leg .info { padding: 6px 0; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.leg .info .mode { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface-2); color: var(--ink); }
+.leg.bad .info { color: var(--warn); }
+.leg.bad .rail i { background: repeating-linear-gradient(to bottom, var(--warn) 0 4px, transparent 4px 8px); }
+
+.decide { background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.decide .q { font-size: 13px; color: var(--warn); font-weight: 600; }
+.opts { display: flex; flex-direction: column; gap: 6px; }
+.opt { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+.opt.rec { border-color: var(--accent); }
+.opt .tag { font-size: 11px; color: var(--accent); white-space: nowrap; }
+
+.composer { margin-top: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 8px 8px 8px 14px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.composer .grow { flex: 1; }
+.mic { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; flex-shrink: 0; }
+
+.tabbar { border-top: 1px solid var(--line); background: var(--surface); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 0 14px; flex-shrink: 0; }
+.tabbar span { font-size: 10px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tabbar span::before { content: ""; width: 20px; height: 20px; border-radius: 6px; background: var(--surface-2); }
+.tabbar span.on { color: var(--accent); }
+.tabbar span.on::before { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 问星络首页 */
+.hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 18px 4px 4px; }
+.brandmark { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px; }
+.hero .t { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; text-wrap: balance; }
+.hero .s { font-size: 13px; color: var(--muted); }
+.ask-box { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 12px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ask-box .ph { color: var(--muted); font-size: 14px; min-height: 44px; }
+.ask-box .bar2 { display: flex; justify-content: space-between; align-items: center; }
+.today-strip { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.today-strip .k { font-size: 12px; color: var(--muted); }
+.today-strip .v { font-weight: 600; }
+.starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.start { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.start span:first-child { font-size: 11px; color: var(--muted); }
+
+/* 弹层 */
+.under { padding: 0 14px; display: flex; flex-direction: column; gap: 10px; opacity: .55; }
+.shade { position: absolute; inset: 40px 0 0 0; background: var(--dim); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 20px 20px 0 0; padding: 10px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.grab { width: 36px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; }
+.said { align-self: flex-end; max-width: 85%; background: var(--accent); color: var(--accent-ink); padding: 8px 12px; border-radius: 14px 14px 4px 14px; font-size: 14px; }
+.parsed { border: 1px solid var(--line); border-radius: var(--radius); }
+.kv { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); align-items: baseline; font-size: 14px; }
+.kv:last-child { border-bottom: none; }
+.kv .k { color: var(--muted); font-size: 13px; }
+.kv .edit { font-size: 12px; color: var(--accent); }
+.check { border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.check.ok { background: var(--ok-soft); color: var(--ok); }
+.check.info { background: var(--surface-2); color: var(--ink); }
+.check.warn { background: var(--warn-soft); color: var(--warn); }
+.check b { font-weight: 600; }
+.row2 { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+
+/* 变动重排 */
+.chat { display: flex; flex-direction: column; gap: 10px; }
+.reply { font-size: 14px; }
+.diff { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.diff-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.diff-head b { font-size: 14px; }
+.drow { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.drow:last-child { border-bottom: none; }
+.drow .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+.drow .top .n { font-weight: 600; }
+.chg { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chg s { color: var(--muted); }
+.chg.up { color: var(--warn); }
+.chg.drop { color: var(--danger); }
+.chg.same { color: var(--muted); }
+.drow .why { font-size: 12px; color: var(--muted); }
+.totals { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); padding: 8px 12px; background: var(--surface-2); }
+.bar { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: auto; }
+
+/* 本周 */
+.week { display: flex; flex-direction: column; gap: 8px; }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: grid; grid-template-columns: 46px 1fr; gap: 10px; }
+.day.today { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.day .dn { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.day .dn b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.day .dn span { font-size: 11px; color: var(--muted); }
+.day .body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.load { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.load .track { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; display: flex; }
+.load .track i { display: block; height: 100%; }
+.load .track i.w { background: var(--accent); }
+.load .track i.f { background: var(--family); }
+.load .track i.g { background: var(--ok); }
+.load .track i.r { background: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 5px); opacity: .6; }
+.day .items { font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.day .items span::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: middle; background: var(--accent); }
+.day .items span.f::before { background: var(--family); }
+.day .items span.g::before { background: var(--ok); }
+.day .note { font-size: 12px; }
+.day .note.w { color: var(--warn); }
+.day .note.s { color: var(--accent); }
+
+/* 事项详情 */
+.detail-head { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.detail-head .t { font-size: 22px; font-weight: 700; }
+.minimap { height: 120px; border-radius: var(--radius); border: 1px solid var(--line); overflow: hidden; background: var(--map-land); }
+.minimap svg { width: 100%; height: 100%; display: block; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.way { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.way b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.way.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.way .bad { color: var(--warn); }
+.way .good { color: var(--ok); }
+
+/* 待办与到期 */
+.photo-add { background: var(--accent-soft); border-radius: var(--radius); padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.photo-add b { color: var(--accent); }
+.photo-add span { font-size: 12px; color: var(--muted); grid-column: 1; }
+.photo-add .btn { grid-row: 1 / span 2; grid-column: 2; }
+.due .row .who { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); margin-left: 6px; }
+.days-left { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; line-height: 1.3; }
+.days-left b { display: block; font-size: 15px; }
+.days-left.hot b { color: var(--danger); }
+.days-left.warm b { color: var(--warn); }
+
+/* 旅行服务 */
+.trip-now { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.trip-now .top { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.trip-now .top b { font-size: 16px; }
+.trip-now .foot { padding: 8px 12px; background: var(--surface-2); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.svc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.svc div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; }
+.svc div::before { content: ""; width: 22px; height: 22px; border-radius: 6px; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 我的 */
+.account { display: flex; align-items: center; gap: 12px; padding-top: 6px; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 18px; flex-shrink: 0; }
+.account .n { font-weight: 600; font-size: 17px; }
+.credit { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.credit b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.place-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.place-tile b { color: var(--ink); font-size: 14px; }
+.place-tile.add { border-style: dashed; align-items: center; justify-content: center; color: var(--accent); }
+
+/* 前一晚推送 */
+.lock { background: linear-gradient(160deg, var(--lock-a), var(--lock-b)); color: #fff; flex: 1; display: flex; flex-direction: column; padding: 0 12px 16px; gap: 10px; }
+.lock .status { padding: 0 12px; color: #fff; }
+.lock .clock { text-align: center; padding: 18px 0 14px; }
+.lock .clock .d { font-size: 15px; opacity: .85; }
+.lock .clock .h { font-size: 64px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.note { background: rgba(255,255,255,.88); color: #1d1d1f; border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.note .app { display: flex; justify-content: space-between; font-size: 12px; color: #6e6e73; }
+.note .app b { color: #1d1d1f; font-weight: 600; letter-spacing: .02em; }
+.note .tt { font-weight: 600; font-size: 14px; }
+.note .bd { font-size: 13px; line-height: 1.45; }
+.peek { background: rgba(255,255,255,.14); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.peek .r { display: grid; grid-template-columns: 44px 1fr; gap: 8px; }
+.peek .r .tm { font-variant-numeric: tabular-nums; font-weight: 600; }
+.peek .r .warnline { color: #ffd38a; }
+.lock .hint { text-align: center; font-size: 12px; opacity: .7; margin-top: auto; }
+
+/* 电脑版 */
+.desk-scroll { overflow-x: auto; padding-bottom: 6px; }
+.desk { width: 1180px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+.chrome { height: 34px; background: var(--surface-2); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+.chrome i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+.topnav { height: 56px; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 28px; padding: 0 28px; }
+.topnav .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.topnav .brand .brandmark { width: 26px; height: 26px; font-size: 13px; border-radius: 8px; }
+.topnav .navs { display: flex; gap: 6px; }
+.topnav .navs span { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+.topnav .navs span.on { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.topnav .right { margin-left: auto; display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 13px; }
+.topnav .right .avatar { width: 30px; height: 30px; font-size: 13px; }
+.desk-body { display: grid; grid-template-columns: 420px 1fr; gap: 20px; padding: 20px 28px 28px; }
+.desk-left { display: flex; flex-direction: column; gap: 12px; }
+.desk-right { display: flex; flex-direction: column; gap: 12px; }
+.bigmap { height: 470px; border-radius: var(--radius); border: 1px solid var(--line); overflow: hidden; background: var(--map-land); position: relative; }
+.bigmap svg { width: 100%; height: 100%; display: block; }
+.weekstrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.weekstrip div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.weekstrip div b { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.weekstrip div.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.weekstrip .bars { display: flex; gap: 2px; height: 5px; }
+.weekstrip .bars i { flex: 1; border-radius: 2px; background: var(--accent); }
+.weekstrip .bars i.f { background: var(--family); }
+.weekstrip .bars i.g { background: var(--ok); }
+.weekstrip .w { color: var(--warn); }
+
+
+/* 电脑版通用 */
+.desk-block { display: flex; flex-direction: column; gap: 10px; }
+.desk-label { font-size: 12px; color: var(--muted); letter-spacing: .04em; font-weight: 600; }
+.desk-cap { max-width: 820px; }
+.desk { position: relative; }
+.topnav .avatar.on-me { box-shadow: 0 0 0 2px var(--accent); }
+.dpage { padding: 22px 28px 28px; display: flex; flex-direction: column; gap: 16px; min-height: 560px; }
+.dtitle { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
+.dsub { color: var(--muted); font-size: 14px; }
+.dhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+
+/* 电脑版：问星络 */
+.ask-desk { display: grid; grid-template-columns: 250px 1fr; min-height: 600px; }
+.side { background: var(--surface-2); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.side .newchat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-weight: 600; }
+.side .lab { font-size: 12px; color: var(--muted); margin: 10px 4px 2px; }
+.side .it { display: flex; justify-content: space-between; gap: 8px; padding: 7px 8px; border-radius: 8px; }
+.side .it span:last-child { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.side .it.on { background: var(--surface); }
+.side .more { color: var(--muted); font-size: 13px; padding: 6px 8px; }
+.ask-main { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 48px 60px; gap: 18px; }
+.ask-main .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.ask-main .eyebrow .brandmark { width: 22px; height: 22px; font-size: 11px; border-radius: 6px; }
+.ask-main .big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; text-align: center; line-height: 1.2; }
+.ask-main .s { font-size: 16px; color: var(--muted); text-align: center; max-width: 620px; }
+.ask-main .box { width: 720px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 16px 16px 12px 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05); display: flex; flex-direction: column; gap: 14px; }
+.ask-main .box .ph { color: var(--muted); font-size: 16px; min-height: 60px; }
+.ask-main .box .bar2 { display: flex; justify-content: space-between; align-items: center; }
+.ask-main .box .bar2 .tools { display: flex; gap: 8px; }
+.ask-main .strip { width: 720px; }
+.ask-main .starts4 { width: 720px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+
+/* 电脑版：今天 / 弹出面板 */
+.desk-body { display: grid; grid-template-columns: 420px 1fr; gap: 20px; padding: 20px 28px 28px; }
+.desk-left { display: flex; flex-direction: column; gap: 12px; }
+.desk-right { display: flex; flex-direction: column; gap: 12px; }
+.ghosted { opacity: .4; pointer-events: none; }
+.dshade { position: absolute; inset: 90px 0 0 0; background: var(--dim); }
+.drawer { position: absolute; top: 90px; right: 0; bottom: 0; width: 440px; background: var(--surface); border-left: 1px solid var(--line); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: -8px 0 30px rgba(0,0,0,.12); }
+.drawer .dh { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 17px; }
+.drawer .dh span:last-child { color: var(--muted); font-weight: 400; font-size: 20px; }
+.drawer .bar { margin-top: auto; }
+
+/* 电脑版：重排对比表 */
+.cmp-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
+.cmp-chat { display: flex; flex-direction: column; gap: 12px; }
+table.cmp { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+.cmp th, .cmp td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cmp th { background: var(--surface-2); font-size: 12px; color: var(--muted); font-weight: 600; }
+.cmp td.n { font-weight: 600; white-space: nowrap; }
+.cmp td.t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp td.why { color: var(--muted); font-size: 13px; }
+.cmp tr.changed td.t.after { color: var(--warn); font-weight: 600; }
+.cmp tr.dropped td.t.after { color: var(--danger); font-weight: 600; }
+.cmp .opts { margin-top: 8px; }
+.cmp-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.cmp-foot .acts { display: flex; gap: 8px; }
+
+/* 电脑版：本周日历 */
+.wk { display: grid; grid-template-columns: 52px repeat(7, 1fr); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.wk .hd { padding: 8px 10px; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); min-height: 62px; }
+.wk .hd b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wk .hd.today { background: var(--accent-soft); }
+.wk .hd.today b { color: var(--accent); }
+.wk .hd .w { color: var(--warn); }
+.wk .corner { border-bottom: 1px solid var(--line); }
+.wk .allday { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 6px; min-height: 28px; }
+.wk .allday .chip { font-size: 11px; padding: 3px 6px; }
+.wk .alllab { border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); padding: 7px 6px; text-align: right; }
+.wk .axis { position: relative; height: 432px; }
+.wk .axis span { position: absolute; right: 6px; font-size: 11px; color: var(--muted); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+.wk .colm { position: relative; height: 432px; border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, transparent 0 35px, var(--line) 35px 36px); }
+.wk .colm.today { background-color: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+.blk { position: absolute; left: 4px; right: 4px; border-radius: 6px; padding: 3px 6px; font-size: 11px; line-height: 1.3; overflow: hidden; min-height: 16px; border-left: 3px solid; }
+.blk b { font-weight: 600; display: block; }
+.blk.w { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.blk.f { background: var(--family-soft); border-color: var(--family); color: var(--ink); }
+.blk.g { background: var(--ok-soft); border-color: var(--ok); color: var(--ink); }
+.blk.ai { background: var(--surface); border: 1px dashed var(--muted); border-left: 3px solid var(--muted); color: var(--ink); }
+.blk.tr { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); border-color: var(--line); color: var(--muted); padding: 0 6px; font-size: 10px; display: flex; align-items: center; }
+.blk.tr.bad { background: repeating-linear-gradient(135deg, var(--warn-soft) 0 4px, transparent 4px 8px); border-color: var(--warn); color: var(--warn); }
+.blk.conf { box-shadow: 0 0 0 2px var(--warn); }
+.blk.free { background: transparent; border: 1.5px dashed var(--accent); border-left: 3px solid var(--accent); color: var(--accent); }
+.blk.half-l { right: 50%; }
+.blk.half-r { left: 50%; }
+
+/* 电脑版：事项详情 */
+.detail-desk { display: grid; grid-template-columns: 1fr 400px; gap: 24px; align-items: start; }
+.detail-desk .bigmap { height: 380px; }
+.ways3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+/* 电脑版：待办与到期 */
+.drop { border: 1.5px dashed var(--accent); border-radius: var(--radius); background: var(--accent-soft); padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.drop b { color: var(--accent); font-size: 15px; }
+.drop span { color: var(--muted); font-size: 13px; display: block; }
+.two { display: grid; grid-template-columns: 1fr 1.4fr; gap: 24px; align-items: start; }
+.two .colx { display: flex; flex-direction: column; gap: 10px; }
+
+/* 电脑版：旅行服务 */
+.trips3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.svc-desk { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.svc-desk div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.svc-desk div b { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.svc-desk div b::before { content: ""; width: 20px; height: 20px; border-radius: 6px; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.svc-desk div span { font-size: 13px; color: var(--muted); }
+
+/* 电脑版：我的 */
+.me-desk { display: grid; grid-template-columns: 230px 1fr; min-height: 600px; }
+.me-nav { border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; background: var(--surface); }
+.me-nav span { padding: 8px 12px; border-radius: 8px; color: var(--ink); }
+.me-nav span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.me-nav .sep { height: 1px; background: var(--line); margin: 8px 4px; padding: 0; }
+.me-main { padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 16px; }
+.me-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.acct { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; align-items: center; gap: 14px; }
+.places4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.push-desk { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+.preview-lock { background: linear-gradient(160deg, var(--lock-a), var(--lock-b)); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; color: #fff; }
+.preview-lock .t { font-size: 12px; opacity: .8; }
+
+svg text { font-family: var(--font); }
+
+@media (max-width: 420px) {
+  .phone { border-width: 6px; border-radius: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="intro">
+    <h1>「今天」页面设计稿</h1>
+    <p>星络以"人的一天"为中心重新组织：每件事带地点，两件事之间算好路程和出发时间；有变化就跟着重排，排不下的交给你决定。下面先列出全部大页面，再按底部四个标签逐个画出来；每个页面都有手机版和电脑版，电脑版在手机版下面，宽度不够时可以左右拖动。数据是虚构的例子（成都，11 月 13 日周四）。</p>
+    <div class="legend">
+      <span class="chip work">工作</span>
+      <span class="chip family">家庭</span>
+      <span class="chip life">生活</span>
+      <span class="chip ai">星络建议的（虚线框）</span>
+    </div>
+  </header>
+
+  <!-- 页面总览 -->
+  <section class="group" id="overview">
+    <div class="group-head">
+      <h2>页面总览</h2>
+      <p>底部标签从"问星络 · 我的安排 · 旅行服务 · 我的"改成"问星络 · 今天 · 旅行服务 · 我的"。</p>
+    </div>
+    <div class="map-wrap">
+      <table class="sitemap">
+        <thead><tr><th>标签</th><th>页面</th><th>状态</th><th>和现在比</th></tr></thead>
+        <tbody>
+          <tr><td class="tab">问星络</td><td><a href="#p-ask">首页（新对话）</a></td><td><span class="st mod">改造</span></td><td class="desc">标题从"旅行与日程助手"改成以一天为中心；输入框下加一条"今天的下一步"；起步示例换成日常的说法</td></tr>
+          <tr><td class="tab"></td><td>对话中、历史对话</td><td><span class="st same">不变</span></td><td class="desc">回答里出现的安排卡片，点开跳到"今天"</td></tr>
+          <tr><td class="tab">今天</td><td><a href="#p-today">今天</a></td><td><span class="st new">新增</span></td><td class="desc">替代"我的安排"里的日程列表：时间线 + 路程 + 冲突处理</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-add">加一件事（弹层）</a></td><td><span class="st new">新增</span></td><td class="desc">替代现在的"新建日程"表单：一句话或语音，先出确认卡</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-shift">有变化，跟着重排</a></td><td><span class="st new">新增</span></td><td class="desc">改前改后对比，确认才生效，可撤销</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-week">本周</a></td><td><span class="st new">新增</span></td><td class="desc">"今天"顶部切到"本周"：每天多满、路上多久、哪天有冲突</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-detail">事项详情</a></td><td><span class="st mod">改造</span></td><td class="desc">现在的日程详情加上"怎么去"、出发提醒、重复、家人</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-due">待办与到期</a></td><td><span class="st new">新增</span></td><td class="desc">没定时间的事 + 证件、保险、车、缴费到期；拍照录入</td></tr>
+          <tr><td class="tab">旅行服务</td><td><a href="#p-travel">旅行服务</a></td><td><span class="st mod">小改</span></td><td class="desc">"我的行程"从"我的安排"挪到这里，放在最上面；8 个入口改成宫格</td></tr>
+          <tr><td class="tab"></td><td>机票、酒店、美食、门票、地图、天气、行程详情</td><td><span class="st same">不变</span></td><td class="desc">行程那几天的安排自动出现在"今天"和"本周"里</td></tr>
+          <tr><td class="tab"></td><td>出差安排</td><td><span class="st later">以后</span></td><td class="desc">按会议时间排车次和酒店，先不做</td></tr>
+          <tr><td class="tab">我的</td><td><a href="#p-me">我的</a></td><td><span class="st mod">改造</span></td><td class="desc">现在一整页很长，拆成列表，各项点进二级页；"常去的地点"提到前面</td></tr>
+          <tr><td class="tab"></td><td><a href="#p-push">提醒与推送</a></td><td><span class="st mod">改造</span></td><td class="desc">合并现在的 Bark 和每日简报，加上前一晚概览、出门提醒</td></tr>
+          <tr><td class="tab"></td><td>常去的地点、记忆、外观、日历订阅、账号与安全</td><td><span class="st same">不变</span></td><td class="desc">内容不变，只是从长页挪进二级页</td></tr>
+          <tr><td class="tab"></td><td>家人</td><td><span class="st later">以后</span></td><td class="desc">家人通过链接接收家庭类提醒，先不做</td></tr>
+          <tr><td class="tab">锁屏</td><td><a href="#p-lock">前一晚推送、出门提醒</a></td><td><span class="st new">新增</span></td><td class="desc">走现有的 Bark 推送；电脑上没有对应页面</td></tr>
+          <tr><td class="tab">电脑版</td><td>以上每个页面</td><td><span class="st new">新增</span></td><td class="desc">顶部导航"问星络 · 今天 · 旅行服务"；手机的弹层在电脑上改成右侧面板，"我的"改成左侧菜单</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 问星络 -->
+  <section class="group" id="g-ask">
+    <div class="group-head"><h2>问星络</h2><p>入口还是对话，但打开就能看到今天的下一步。</p></div>
+    <div class="screens">
+      <section class="col" id="p-ask">
+        <div class="phone">
+          <div class="status"><span class="num">8:20</span><span>5G</span></div>
+          <div class="screen">
+            <div class="hero">
+              <div class="brandmark">星</div>
+              <div class="t">今天的事，我帮你排得走得通</div>
+              <div class="s">说一句要做什么、在哪，我算好路上时间；有变化就帮你重排。出门旅行也交给我。</div>
+            </div>
+            <div class="today-strip">
+              <span class="k">下一步 · 成都 小雨</span><span class="chip warn">1 处要你决定</span>
+              <span class="v num">08:35 出门去天府软件园，地铁 32 分钟</span><span class="muted small">看今天 ›</span>
+            </div>
+            <div class="ask-box">
+              <div class="ph">明天下午三点去华西医院给妈妈拿报告…</div>
+              <div class="bar2"><span class="chip">成都 ▾</span><span class="mic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
+            </div>
+            <div class="starts">
+              <div class="start"><span>加一件事</span>周五下午接孩子去打针</div>
+              <div class="start"><span>说说变化</span>周会推迟到十点半</div>
+              <div class="start"><span>找时间</span>这周哪天能去办护照</div>
+              <div class="start"><span>出门玩</span>周末带孩子去哪，别太远</div>
+            </div>
+          </div>
+          <div class="tabbar"><span class="on">问星络</span><span>今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>首页（新对话） <span class="st mod">改造</span></h3>
+          <ul>
+            <li><b>标题和说明</b>从"旅行与日程助手"改成以一天为中心，旅行仍然提到。</li>
+            <li><b>输入框上面一条"下一步"</b>，点开去"今天"。</li>
+            <li><b>四个起步示例</b>对应四种用法：加事、说变化、找时间、出门玩。</li>
+            <li>保留现在的城市切换、语音、今天的航班卡片。</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <div class="desk-block" id="d-ask">
+      <div class="desk-label">电脑版 · 首页（新对话）</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span class="on">问星络</span><span>今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="ask-desk">
+  <div class="side">
+    <div class="newchat">＋ 新对话</div>
+    <div class="lab">最近</div>
+    <div class="it"><span>周会推迟怎么排</span><span>今天</span></div>
+    <div class="it"><span>华西拿报告</span><span>昨天</span></div>
+    <div class="it"><span>周末青城山一日游</span><span>11/10</span></div>
+    <div class="it"><span>杭州出差两天</span><span>11/08</span></div>
+    <div class="it"><span>物业费什么时候交</span><span>11/05</span></div>
+    <div class="more">查看更多 (23)</div>
+  </div>
+  <div class="ask-main">
+    <div class="eyebrow"><span class="brandmark">星</span>星络 · 日常安排与出行</div>
+    <div class="big">今天的事，我帮你排得走得通</div>
+    <div class="s">说一句要做什么、在哪，我算好路上时间；有变化就帮你重排。出门旅行也交给我。</div>
+    <div class="today-strip strip">
+      <span class="k">下一步 · 成都 小雨 9–14°C</span><span class="chip warn">1 处要你决定</span>
+      <span class="v num">08:35 出门去天府软件园，地铁 1 号线 32 分钟，9:07 到</span><span class="muted small">看今天 ›</span>
+    </div>
+    <div class="box">
+      <div class="ph">明天下午三点去华西医院给妈妈拿报告…</div>
+      <div class="bar2"><div class="tools"><span class="chip">成都 ▾</span><span class="chip">上传图片</span></div><div class="tools"><span class="mic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="btn sm">发送</span></div></div>
+    </div>
+    <div class="starts4">
+      <div class="start"><span>加一件事</span>周五下午接孩子去打针</div>
+      <div class="start"><span>说说变化</span>周会推迟到十点半</div>
+      <div class="start"><span>找时间</span>这周哪天能去办护照</div>
+      <div class="start"><span>出门玩</span>周末带孩子去哪，别太远</div>
+    </div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>左边是对话列表</b>，沿用现在的样式：新对话、最近、查看更多。</li><li><b>中间是标题、"下一步"和大输入框</b>，下面四个起步示例一行排开。</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 今天 -->
+  <section class="group" id="g-today">
+    <div class="group-head"><h2>今天</h2><p>新的主标签，替代"我的安排"。</p></div>
+    <div class="screens">
+
+      <section class="col" id="p-today">
+        <div class="phone">
+          <div class="status"><span class="num">8:20</span><span>5G</span></div>
+          <div class="screen">
+            <div class="head">
+              <div><div class="date">11月13日 周四</div><div class="sub">成都 · 小雨 9–14°C</div></div>
+              <div class="seg"><span class="on">今天</span><span>明天</span><span>本周</span></div>
+            </div>
+            <div class="summary">
+              <span class="chip">6 件事</span><span class="chip">路上共 1 小时 52 分</span><span class="chip warn">1 处要你决定</span>
+            </div>
+            <div class="next">
+              <span class="label">下一步</span>
+              <span class="big num">08:35 出门</span>
+              <span class="line">去 天府软件园 E 区 · 地铁 1 号线 32 分钟，9:07 到，早到 23 分钟</span>
+              <span class="line">小雨，记得带伞</span>
+              <div class="acts"><button class="btn">导航</button><button class="btn">晚 10 分钟再提醒</button></div>
+            </div>
+            <div class="tl">
+              <div class="ev"><div class="t">09:30<small>11:00</small></div><div class="card work"><div class="name">周会</div><div class="place">天府软件园 E 区 3 楼</div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>25 分钟 · 约 ¥28 · 11:05 走</div></div>
+              <div class="ev"><div class="t">11:30<small>12:30</small></div><div class="card work"><div class="name">拜访客户 · 方案沟通</div><div class="place">环球中心 W2 区</div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">步行</span>4 分钟</div></div>
+              <div class="ev"><div class="t">12:35<small>13:15</small></div><div class="card ai"><div class="name">午饭 <span class="chip ai">星络建议</span></div><div class="place">环球中心 N1 · 饭点内顺路的 3 家，点开换</div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">地铁</span>1 号线 18 分钟 · 13:15 走</div></div>
+              <div class="ev"><div class="t">13:40<small>16:45</small></div><div class="card work"><div class="name">方案评审 → 1 对 1</div><div class="place">天府软件园 E 区 · 15:00–16:00 空着</div></div></div>
+              <div class="leg bad"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>晚高峰 45 分钟 · 17:30 才到，晚 30 分钟</div></div>
+              <div class="ev"><div class="t">17:00<small>17:15</small></div>
+                <div class="card family conflict">
+                  <div class="name">接孩子</div><div class="place">成都市少年宫（青羊）</div>
+                  <div class="decide">
+                    <span class="q">1 对 1 开完再走来不及，怎么办？</span>
+                    <div class="opts">
+                      <div class="opt rec"><span>1 对 1 挪到 15:00（那段正空着）</span><span class="tag">推荐</span></div>
+                      <div class="opt"><span>请家人去接，把提醒发给 TA</span></div>
+                      <div class="opt"><span>1 对 1 改到明天</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>20 分钟</div></div>
+              <div class="ev"><div class="t">18:00</div><div class="card life"><div class="name">晚饭</div><div class="place">家</div></div></div>
+            </div>
+            <div class="section-title">没定时间的事 · 全部 5 件 ›</div>
+            <div class="list">
+              <div class="row"><div class="l"><span>交物业费</span><span>周六截止 · ¥486</span></div><span class="chip">待办</span></div>
+              <div class="row"><div class="l"><span>护照 52 天后到期</span><span>出入境大厅离公司 2.1 km，办一次约 30 分钟</span></div><button class="btn ghost sm">排进本周</button></div>
+            </div>
+            <div class="composer"><span class="grow">加一件事，或者说说哪里变了</span><span class="mic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span class="on">今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>今天 <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>最上面只放下一步</b>：几点出门、怎么去、到了早不早，天气一起说。</li>
+            <li><b>事和事之间是路程</b>：方式、时长、几点走；来不及的那段标黄。</li>
+            <li><b>排不下就在卡片里给选项</b>，第一个是推荐的。</li>
+            <li><b>星络补的安排用虚线框</b>，和你自己定的区分开。</li>
+            <li>复用：首页出发时间、高德路线、补餐选店、天气。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-add">
+        <div class="phone">
+          <div class="status"><span class="num">21:05</span><span>5G</span></div>
+          <div class="under">
+            <div class="head"><div><div class="date">11月13日 周四</div><div class="sub">成都 · 小雨 9–14°C</div></div></div>
+            <div class="next"><span class="label">下一步</span><span class="big">今天的事都办完了</span></div>
+          </div>
+          <div class="shade"></div>
+          <div class="sheet">
+            <div class="grab"></div>
+            <div class="said">明天下午三点去华西医院给妈妈拿报告</div>
+            <div class="parsed">
+              <div class="kv"><span class="k">时间</span><span class="num">明天 11/14 周五 15:00，约 40 分钟</span><span class="edit">改</span></div>
+              <div class="kv"><span class="k">地点</span><span>四川大学华西医院 门诊楼</span><span class="edit">改</span></div>
+              <div class="kv"><span class="k">归类</span><span><span class="chip family">家庭</span></span><span class="edit">改</span></div>
+              <div class="kv"><span class="k">提醒</span><span class="num">14:25 提醒出发</span><span class="edit">改</span></div>
+            </div>
+            <div class="check ok"><b>来得及</b><span class="num">明天 13:30–14:30 在公司开部门会，开完地铁过去 28 分钟，14:58 到。</span></div>
+            <div class="check info"><b>顺便提醒</b><span>取报告一般要带妈妈的身份证和就诊卡，明早 8 点提醒你。</span></div>
+            <div class="row2"><button class="btn ghost block">改一下</button><button class="btn block">加到明天</button></div>
+          </div>
+        </div>
+        <div class="cap">
+          <h3>加一件事（弹层） <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>说完先出确认卡</b>，每一项都能点开改。</li>
+            <li><b>马上检查</b>和前后的事冲不冲突、路上来不来得及，并写出依据。</li>
+            <li>顺手想到的事单独一条，<b>不自动加</b>。</li>
+            <li>点"加到明天"才保存。</li>
+            <li>复用：语音、高德地点和路线、记忆。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-shift">
+        <div class="phone">
+          <div class="status"><span class="num">9:02</span><span>5G</span></div>
+          <div class="navbar"><span class="back">‹ 今天</span>调整今天</div>
+          <div class="screen">
+            <div class="chat">
+              <div class="said">周会推迟到十点半</div>
+              <div class="reply">周会改到 10:30–12:00，后面 2 件事受影响，我先按下面这样排了，你看行不行：</div>
+              <div class="diff">
+                <div class="diff-head"><b>改前 → 改后</b><span class="chip warn">1 处要你选</span></div>
+                <div class="drow"><div class="top"><span class="n">周会</span><span class="chg up"><s>09:30</s> → 10:30</span></div></div>
+                <div class="drow">
+                  <div class="top"><span class="n">拜访客户</span><span class="chg up">来不及</span></div>
+                  <div class="why">周会 12:00 结束，打车过去 25 分钟，原定 11:30 赶不上</div>
+                  <div class="opts">
+                    <div class="opt rec"><span>改到 12:30，帮你拟一条给客户的消息</span><span class="tag">推荐</span></div>
+                    <div class="opt"><span>周会 11:00 提前离开，11:30 照常</span></div>
+                  </div>
+                </div>
+                <div class="drow"><div class="top"><span class="n">午饭</span><span class="chg drop">去掉</span></div><div class="why">拜访推到 13:30 结束，再吃就出了饭点；评审前在环球中心买个简餐</div></div>
+                <div class="drow"><div class="top"><span class="n">方案评审</span><span class="chg same">13:40 不变</span></div><div class="why">拜访 13:30 结束，地铁过去 18 分钟，晚到 8 分钟，已标出</div></div>
+                <div class="drow"><div class="top"><span class="n">出门时间</span><span class="chg up"><s>08:35</s> → 09:35</span></div></div>
+                <div class="totals"><span>路上时间不变：1 小时 52 分</span><span>早上多出 1 小时</span></div>
+              </div>
+            </div>
+            <div class="bar"><button class="btn ghost block">不改了</button><button class="btn block">就这样改</button></div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span class="on">今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>有变化，跟着重排 <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>逐条列出改前改后</b>：顺延、去掉、不动。</li>
+            <li><b>每条都有原因</b>，由代码算出来。</li>
+            <li>涉及别人的只帮你拟消息，<b>不替你发</b>。</li>
+            <li>确认后才生效，存版本，能撤销。</li>
+            <li>复用：TransportShift 的顺延和饭点规则、行程版本。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-week">
+        <div class="phone">
+          <div class="status"><span class="num">21:10</span><span>5G</span></div>
+          <div class="screen">
+            <div class="head">
+              <div><div class="date">本周</div><div class="sub num">11月10日 – 16日</div></div>
+              <div class="seg"><span>今天</span><span>明天</span><span class="on">本周</span></div>
+            </div>
+            <div class="summary"><span class="chip">23 件事</span><span class="chip">路上共 9 小时 10 分</span><span class="chip warn">2 处要你决定</span></div>
+            <div class="week">
+              <div class="day"><div class="dn"><b>10</b><span>周一</span></div><div class="body">
+                <div class="load"><div class="track"><i class="w" style="width:40%"></i><i class="r" style="width:10%"></i><i class="g" style="width:8%"></i></div><span class="num">3 件 · 路上 50 分</span></div>
+                <div class="items"><span>站会</span><span>写方案</span><span class="g">健身</span></div></div></div>
+              <div class="day"><div class="dn"><b>11</b><span>周二</span></div><div class="body">
+                <div class="load"><div class="track"><i class="w" style="width:30%"></i><i class="r" style="width:12%"></i><i class="f" style="width:12%"></i></div><span class="num">3 件 · 路上 1 时 05</span></div>
+                <div class="items"><span>站会</span><span>客户电话</span><span class="f">接孩子</span></div></div></div>
+              <div class="day"><div class="dn"><b>12</b><span>周三</span></div><div class="body">
+                <div class="load"><div class="track"><i class="w" style="width:38%"></i><i class="r" style="width:8%"></i></div><span class="num">2 件 · 路上 40 分</span></div>
+                <div class="items"><span>站会</span><span>需求评审</span></div></div></div>
+              <div class="day today"><div class="dn"><b>13</b><span>今天</span></div><div class="body">
+                <div class="load"><div class="track"><i class="w" style="width:52%"></i><i class="r" style="width:22%"></i><i class="f" style="width:6%"></i><i class="g" style="width:8%"></i></div><span class="num">6 件 · 路上 1 时 52</span></div>
+                <div class="items"><span>周会</span><span>拜访客户</span><span>评审</span><span class="f">接孩子</span></div>
+                <div class="note w">17:00 接孩子来不及</div></div></div>
+              <div class="day"><div class="dn"><b>14</b><span>周五</span></div><div class="body">
+                <div class="load"><div class="track"><i class="w" style="width:24%"></i><i class="r" style="width:14%"></i><i class="f" style="width:10%"></i></div><span class="num">3 件 · 路上 1 时 10</span></div>
+                <div class="items"><span>部门会</span><span class="f">华西拿报告</span><span class="f">接孩子</span></div>
+                <div class="note s">10:00–11:30 空着，可以去办护照 ›</div></div></div>
+              <div class="day"><div class="dn"><b>15</b><span>周六</span></div><div class="body">
+                <div class="load"><div class="track"><i class="f" style="width:30%"></i><i class="r" style="width:16%"></i><i class="g" style="width:16%"></i></div><span class="num">4 件 · 路上 2 时</span></div>
+                <div class="items"><span class="f">钢琴课</span><span class="f">物业费截止</span><span class="g">青城山</span></div>
+                <div class="note w">钢琴课 10:00 和去青城山冲突</div></div></div>
+              <div class="day"><div class="dn"><b>16</b><span>周日</span></div><div class="body">
+                <div class="load"><div class="track"><i class="g" style="width:14%"></i><i class="f" style="width:10%"></i></div><span class="num">2 件 · 路上 25 分</span></div>
+                <div class="items"><span class="g">买菜</span><span class="f">陪父母吃饭</span></div></div></div>
+            </div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span class="on">今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>本周 <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>每天一条进度条</b>：颜色是工作、家庭、生活的占比，虚线是路上的时间。</li>
+            <li><b>冲突标黄，空档标蓝</b>：空档会带上"可以去办什么"。</li>
+            <li>点某一天就进那天的时间线。</li>
+            <li>行程（旅行、出差）的那几天也排在这里。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-detail">
+        <div class="phone">
+          <div class="status"><span class="num">8:22</span><span>5G</span></div>
+          <div class="navbar"><span class="back">‹ 今天</span>事项<span class="act">编辑</span></div>
+          <div class="screen">
+            <div class="detail-head">
+              <div class="t">接孩子</div>
+              <div class="summary"><span class="chip family">家庭</span><span class="chip">每周二、四</span><span class="chip warn">今天来不及</span></div>
+            </div>
+            <div class="list">
+              <div class="row"><div class="l"><span class="num">今天 17:00 – 17:15</span><span>放学时间，晚了老师会等 15 分钟</span></div></div>
+              <div class="row"><div class="l"><span>成都市少年宫（青羊）</span><span>文化宫街 1 号 · 东门</span></div><span class="r">导航 ›</span></div>
+            </div>
+            <div class="minimap">
+              <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-label="从公司到少年宫的路线示意">
+                <rect width="320" height="120" fill="var(--map-land)"/>
+                <path d="M0 86 C70 70 120 96 190 80 S290 60 320 66" stroke="var(--map-water)" stroke-width="10" fill="none"/>
+                <path d="M20 0 L40 120 M150 0 L140 120 M0 30 L320 40 M260 0 L280 120" stroke="var(--map-road)" stroke-width="6" fill="none"/>
+                <path d="M270 100 C230 92 200 60 160 52 S90 40 60 28" stroke="var(--accent)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                <circle cx="270" cy="100" r="6" fill="var(--accent)"/><circle cx="60" cy="28" r="6" fill="var(--family)"/>
+                <text x="232" y="116" font-size="10" fill="var(--muted)">公司</text>
+                <text x="70" y="22" font-size="10" fill="var(--muted)">少年宫</text>
+              </svg>
+            </div>
+            <div class="section-title">从上一件事（1 对 1 · 软件园）过去</div>
+            <div class="ways">
+              <div class="way"><span>打车</span><b>45 分</b><span class="bad">晚 30 分钟</span></div>
+              <div class="way on"><span>地铁</span><b>38 分</b><span class="bad">晚 23 分钟</span></div>
+              <div class="way"><span>骑车</span><b>52 分</b><span class="bad">晚 37 分钟</span></div>
+            </div>
+            <div class="check warn"><b>怎么都来不及</b><span>回到"今天"里选一个办法，或者把 1 对 1 挪到 15:00。</span></div>
+            <div class="list">
+              <div class="row"><div class="l"><span>出发提醒</span><span>按选中的方式，提前 10 分钟</span></div><span class="r num">16:12 ›</span></div>
+              <div class="row"><div class="l"><span>家人也收到</span><span>以后支持，先占位</span></div><span class="toggle"></span></div>
+              <div class="row"><div class="l"><span>备注</span><span>周四带水壶和外套</span></div><span class="r">›</span></div>
+            </div>
+            <div class="muted small">11 月 3 日在对话里加的 · 改时间后会重新检查前后的事</div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span class="on">今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>事项详情 <span class="st mod">改造</span></h3>
+          <ul>
+            <li><b>"怎么去"三种方式并排</b>：时长，以及从上一件事过去会不会晚。</li>
+            <li><b>出发提醒跟着选中的方式走</b>，换方式提醒时间自动变。</li>
+            <li>重复、备注、来源（哪次对话加的）都在这里。</li>
+            <li>复用：现在的日程详情、高德路线。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-due">
+        <div class="phone">
+          <div class="status"><span class="num">8:25</span><span>5G</span></div>
+          <div class="navbar"><span class="back">‹ 今天</span>待办与到期</div>
+          <div class="screen">
+            <div class="seg" style="align-self:flex-start"><span>待办 3</span><span class="on">到期 6</span></div>
+            <div class="photo-add">
+              <b>拍照添加</b>
+              <span>拍证件、保单、行驶证、缴费单，自动认出到期日。照片认完就删，只存日期。</span>
+              <button class="btn sm">拍一张</button>
+            </div>
+            <div class="section-title">30 天内</div>
+            <div class="list due">
+              <div class="row"><div class="l"><span>物业费<span class="who">家</span></span><span>¥486 · 每季度</span></div><div class="days-left hot"><b>2 天</b>11/15</div></div>
+              <div class="row"><div class="l"><span>交强险 · 川A·D2···<span class="who">车</span></span><span>到期当天就不能上路</span></div><div class="days-left warm"><b>19 天</b>12/02</div></div>
+            </div>
+            <div class="section-title">3 个月内</div>
+            <div class="list due">
+              <div class="row"><div class="l"><span>护照<span class="who">我</span></span><span>出境要有 6 个月以上有效期 · 本周五可以去</span></div><div class="days-left warm"><b>52 天</b>01/03</div></div>
+              <div class="row"><div class="l"><span>孩子年度体检<span class="who">孩子</span></span><span>去年在市妇幼做的</span></div><div class="days-left"><b>71 天</b>01/22</div></div>
+            </div>
+            <div class="section-title">更久</div>
+            <div class="list due">
+              <div class="row"><div class="l"><span>车辆年检<span class="who">车</span></span><span>6 年免检，第 6 年要上线</span></div><div class="days-left"><b>5 个月</b>04/18</div></div>
+              <div class="row"><div class="l"><span>身份证<span class="who">妈妈</span></span><span>到期前 3 个月可以换</span></div><div class="days-left"><b>7 个月</b>06/30</div></div>
+            </div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span class="on">今天</span><span>旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>待办与到期 <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>两类事放一起</b>：没定时间的待办，以及证件、保险、车、缴费这些到期事项。</li>
+            <li><b>按剩余天数分组</b>，越急越靠前，颜色越重。</li>
+            <li><b>拍照录入</b>，照片认完就删；身份证号这类敏感信息不存。</li>
+            <li>快到期时会找一个空档建议你去办（见本周页周五）。</li>
+            <li>复用：看图识别、提醒推送。</li>
+          </ul>
+        </div>
+      </section>
+
+    </div>
+
+    <div class="desk-block" id="d-today">
+      <div class="desk-label">电脑版 · 今天</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div><div class="desk-body">
+          <div class="desk-left">
+            <div class="head">
+              <div><div class="date">11月13日 周四</div><div class="sub">成都 · 小雨 9–14°C · 6 件事 · 路上 1 小时 52 分</div></div>
+              <div class="seg"><span class="on">今天</span><span>明天</span><span>本周</span></div>
+            </div>
+            <div class="next">
+              <span class="label">下一步</span>
+              <span class="big num">08:35 出门</span>
+              <span class="line">去 天府软件园 E 区 · 地铁 1 号线 32 分钟，9:07 到 · 小雨带伞</span>
+            </div>
+            <div class="tl">
+              <div class="ev"><div class="t">09:30<small>11:00</small></div><div class="card work"><div class="name">周会 <span class="muted small">① 软件园</span></div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>25 分钟 · 11:05 走</div></div>
+              <div class="ev"><div class="t">11:30<small>12:30</small></div><div class="card work"><div class="name">拜访客户 <span class="muted small">② 环球中心</span></div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">步行</span>4 分钟</div></div>
+              <div class="ev"><div class="t">12:35<small>13:15</small></div><div class="card ai"><div class="name">午饭 <span class="chip ai">星络建议</span></div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">地铁</span>18 分钟</div></div>
+              <div class="ev"><div class="t">13:40<small>16:45</small></div><div class="card work"><div class="name">方案评审 → 1 对 1 <span class="muted small">① 软件园</span></div></div></div>
+              <div class="leg bad"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>45 分钟 · 晚 30 分钟</div></div>
+              <div class="ev"><div class="t">17:00</div><div class="card family conflict"><div class="name">接孩子 <span class="muted small">③ 少年宫</span></div><div class="place" style="color:var(--warn)">来不及 · 推荐把 1 对 1 挪到 15:00</div></div></div>
+              <div class="leg"><div class="rail"><i></i></div><div class="info"><span class="mode">打车</span>20 分钟</div></div>
+              <div class="ev"><div class="t">18:00</div><div class="card life"><div class="name">晚饭 <span class="muted small">④ 家</span></div></div></div>
+            </div>
+          </div>
+          <div class="desk-right">
+            <div class="bigmap">
+              <svg viewBox="0 0 700 470" preserveAspectRatio="xMidYMid slice" aria-label="今天的路线地图示意">
+                <rect width="700" height="470" fill="var(--map-land)"/>
+                <path d="M0 300 C120 260 220 330 360 290 S600 220 700 250" stroke="var(--map-water)" stroke-width="18" fill="none"/>
+                <path d="M80 0 L120 470 M330 0 L310 470 M560 0 L600 470 M0 110 L700 140 M0 390 L700 380" stroke="var(--map-road)" stroke-width="10" fill="none"/>
+                <path d="M0 230 C200 200 480 210 700 190" stroke="var(--map-road)" stroke-width="7" fill="none"/>
+                <path d="M200 120 C230 150 250 200 210 240 C190 260 250 290 300 340" stroke="var(--line)" stroke-width="2" fill="none" stroke-dasharray="4 5"/>
+                <path d="M470 400 C430 370 360 360 320 345" stroke="var(--accent)" stroke-width="4" fill="none" stroke-linecap="round"/>
+                <path d="M470 400 C500 330 520 290 520 250" stroke="var(--accent)" stroke-width="4" fill="none" stroke-linecap="round"/>
+                <path d="M470 400 C400 330 250 230 170 110" stroke="var(--warn)" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="10 7"/>
+                <path d="M170 110 C140 140 120 170 110 200" stroke="var(--accent)" stroke-width="4" fill="none" stroke-linecap="round"/>
+                <g font-size="13" font-weight="600">
+                  <circle cx="470" cy="400" r="14" fill="var(--accent)"/><text x="470" y="405" text-anchor="middle" fill="#fff">1</text>
+                  <circle cx="320" cy="345" r="14" fill="var(--accent)"/><text x="320" y="350" text-anchor="middle" fill="#fff">2</text>
+                  <circle cx="170" cy="110" r="14" fill="var(--family)"/><text x="170" y="115" text-anchor="middle" fill="#fff">3</text>
+                  <circle cx="110" cy="200" r="14" fill="var(--ok)"/><text x="110" y="205" text-anchor="middle" fill="#fff">4</text>
+                  <circle cx="520" cy="250" r="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="3"/>
+                </g>
+                <g font-size="12" fill="var(--ink)">
+                  <text x="490" y="430">① 天府软件园</text>
+                  <text x="236" y="378">② 环球中心</text>
+                  <text x="190" y="96">③ 少年宫</text>
+                  <text x="130" y="228">④ 家</text>
+                  <text x="534" y="254" fill="var(--muted)">早上从这里出发</text>
+                  <text x="250" y="222" fill="var(--warn)">晚高峰 45 分钟</text>
+                </g>
+              </svg>
+            </div>
+            <div class="weekstrip">
+              <div><b>10 周一</b><span class="bars"><i></i><i class="g"></i></span>3 件</div>
+              <div><b>11 周二</b><span class="bars"><i></i><i class="f"></i></span>3 件</div>
+              <div><b>12 周三</b><span class="bars"><i></i></span>2 件</div>
+              <div class="on"><b>13 今天</b><span class="bars"><i></i><i></i><i class="f"></i><i class="g"></i></span><span class="w">1 处冲突</span></div>
+              <div><b>14 周五</b><span class="bars"><i></i><i class="f"></i></span>有空档</div>
+              <div><b>15 周六</b><span class="bars"><i class="f"></i><i class="g"></i></span><span class="w">1 处冲突</span></div>
+              <div><b>16 周日</b><span class="bars"><i class="g"></i><i class="f"></i></span>2 件</div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <div class="cap desk-cap"><ul><li><b>左边时间线，右边地图</b>：地图上的编号和时间线对应，蓝线是顺利的路段，黄色虚线是来不及的那段。</li><li><b>地图下面一条本周</b>，冲突和空档一眼看到，点哪天切到哪天。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-add">
+      <div class="desk-label">电脑版 · 加一件事</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="desk-body ghosted">
+  <div class="desk-left">
+    <div class="head"><div><div class="date">11月13日 周四</div><div class="sub">成都 · 小雨 9–14°C · 6 件事</div></div></div>
+    <div class="next"><span class="label">下一步</span><span class="big">今天的事都办完了</span></div>
+    <div class="card work"><div class="name">方案评审 → 1 对 1</div></div>
+    <div class="card family"><div class="name">接孩子</div></div>
+    <div class="card life"><div class="name">晚饭</div></div>
+  </div>
+  <div class="desk-right"><div class="bigmap" style="height:380px"></div></div>
+</div>
+<div class="dshade"></div>
+<div class="drawer">
+  <div class="dh"><span>加一件事</span><span>×</span></div>
+  <div class="said">明天下午三点去华西医院给妈妈拿报告</div>
+  <div class="parsed">
+    <div class="kv"><span class="k">时间</span><span class="num">明天 11/14 周五 15:00，约 40 分钟</span><span class="edit">改</span></div>
+    <div class="kv"><span class="k">地点</span><span>四川大学华西医院 门诊楼</span><span class="edit">改</span></div>
+    <div class="kv"><span class="k">归类</span><span><span class="chip family">家庭</span></span><span class="edit">改</span></div>
+    <div class="kv"><span class="k">提醒</span><span class="num">14:25 提醒出发</span><span class="edit">改</span></div>
+  </div>
+  <div class="check ok"><b>来得及</b><span class="num">明天 13:30–14:30 在公司开部门会，开完地铁过去 28 分钟，14:58 到。</span></div>
+  <div class="check info"><b>顺便提醒</b><span>取报告一般要带妈妈的身份证和就诊卡，明早 8 点提醒你。</span></div>
+  <div class="row2 bar"><button class="btn ghost block">改一下</button><button class="btn block">加到明天</button></div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>手机上的底部弹层，在电脑上改成右侧面板</b>，左边的今天还看得见。</li><li>在"今天"页的输入框输入，或者按快捷键 N 打开。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-shift">
+      <div class="desk-label">电脑版 · 有变化，跟着重排</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="dpage">
+  <div class="dhead"><div><div class="dtitle">调整今天</div><div class="dsub">11月13日 周四</div></div><span class="chip warn">1 处要你选</span></div>
+  <div class="cmp-wrap">
+    <div class="cmp-chat">
+      <div class="said">周会推迟到十点半</div>
+      <div class="reply">周会改到 10:30–12:00，后面 2 件事受影响，我先按右边这样排了，你看行不行。</div>
+      <div class="check info"><b>不会替你通知别人</b><span>改拜访时间要跟客户确认，我拟好了消息，你复制去发。</span></div>
+    </div>
+    <div>
+      <table class="cmp">
+        <thead><tr><th>事项</th><th>改前</th><th>改后</th><th>原因</th></tr></thead>
+        <tbody>
+          <tr class="changed"><td class="n">出门</td><td class="t">08:35</td><td class="t after">09:35</td><td class="why">周会晚一小时，早上多出 1 小时</td></tr>
+          <tr class="changed"><td class="n">周会</td><td class="t">09:30–11:00</td><td class="t after">10:30–12:00</td><td class="why">你说的</td></tr>
+          <tr class="changed"><td class="n">拜访客户</td><td class="t">11:30–12:30</td><td class="t after">要你选</td><td class="why">周会 12:00 结束，打车过去 25 分钟，11:30 赶不上
+            <div class="opts"><div class="opt rec"><span>改到 12:30–13:30，帮你拟一条给客户的消息</span><span class="tag">推荐</span></div><div class="opt"><span>周会 11:00 提前离开，11:30 照常</span></div></div></td></tr>
+          <tr class="dropped"><td class="n">午饭</td><td class="t">12:35–13:15</td><td class="t after">去掉</td><td class="why">拜访推到 13:30 结束，再吃就出了饭点；评审前在环球中心买个简餐</td></tr>
+          <tr><td class="n">方案评审</td><td class="t">13:40</td><td class="t after">13:40</td><td class="why">不动。拜访 13:30 结束，地铁 18 分钟，晚到 8 分钟，已标出</td></tr>
+          <tr><td class="n">接孩子</td><td class="t">17:00</td><td class="t after">17:00</td><td class="why">不受这次改动影响（原来的冲突还在）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="cmp-foot"><span class="muted">路上时间不变：1 小时 52 分 · 改完存一个版本，随时能撤销</span><div class="acts"><button class="btn ghost">不改了</button><button class="btn">就这样改</button></div></div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>电脑上改成一张对比表</b>：事项、改前、改后、原因四列，要你选的直接在那一行里选。</li><li>左边保留你说的话和星络的回答，右下角确认。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-week">
+      <div class="desk-label">电脑版 · 本周</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="dpage">
+  <div class="dhead">
+    <div><div class="dtitle">本周</div><div class="dsub num">11月10日 – 16日 · 23 件事 · 路上共 9 小时 10 分</div></div>
+    <div style="display:flex;gap:10px;align-items:center"><span class="chip warn">2 处要你决定</span><div class="seg"><span>今天</span><span>明天</span><span class="on">本周</span></div></div>
+  </div>
+  <div class="wk"><div class="corner"></div><div class="hd "><b>10 周一</b><span>3 件 · 路上 50 分</span></div><div class="hd "><b>11 周二</b><span>3 件 · 路上 1 时 05</span></div><div class="hd "><b>12 周三</b><span>2 件 · 路上 40 分</span></div><div class="hd today"><b>13 今天</b><span>6 件 · <span class="w">1 处冲突</span></span></div><div class="hd "><b>14 周五</b><span>3 件 · 有空档</span></div><div class="hd "><b>15 周六</b><span><span class="w">1 处冲突</span></span></div><div class="hd "><b>16 周日</b><span>2 件 · 路上 25 分</span></div><div class="alllab">全天</div><div class="allday"></div><div class="allday"></div><div class="allday"></div><div class="allday"></div><div class="allday"></div><div class="allday"><span class="chip warn">物业费截止</span></div><div class="allday"></div><div class="axis"><span style="top:36px">9:00</span><span style="top:72px">10:00</span><span style="top:108px">11:00</span><span style="top:144px">12:00</span><span style="top:180px">13:00</span><span style="top:216px">14:00</span><span style="top:252px">15:00</span><span style="top:288px">16:00</span><span style="top:324px">17:00</span><span style="top:360px">18:00</span><span style="top:396px">19:00</span></div><div class="colm "><div class="blk w" style="top:54.0px;height:18.0px"><b>站会</b></div><div class="blk w" style="top:72.0px;height:72.0px"><b>写方案</b></div><div class="blk tr" style="top:378.0px;height:18.0px">路上 30 分</div><div class="blk g" style="top:396.0px;height:36.0px"><b>健身</b></div></div><div class="colm "><div class="blk w" style="top:54.0px;height:18.0px"><b>站会</b></div><div class="blk w" style="top:216.0px;height:36.0px"><b>客户电话</b></div><div class="blk tr" style="top:306.0px;height:18.0px">路上 30 分</div><div class="blk f" style="top:324.0px;height:18.0px"><b>接孩子</b></div></div><div class="colm "><div class="blk w" style="top:54.0px;height:18.0px"><b>站会</b></div><div class="blk w" style="top:216.0px;height:72.0px"><b>需求评审</b></div></div><div class="colm today"><div class="blk w" style="top:54.0px;height:54.0px"><b>周会</b>软件园</div><div class="blk tr" style="top:111.0px;height:16px">打车 25 分</div><div class="blk w" style="top:126.0px;height:36.0px"><b>拜访客户</b>环球中心</div><div class="blk ai" style="top:165.0px;height:24.0px"><b>午饭</b></div><div class="blk tr" style="top:189.0px;height:16px">地铁</div><div class="blk w" style="top:204.0px;height:111.0px"><b>方案评审 → 1 对 1</b>软件园</div><div class="blk tr bad  half-r" style="top:315.0px;height:27.0px">晚 30 分</div><div class="blk f conf half-l" style="top:324.0px;height:18.0px"><b>接孩子</b>来不及</div><div class="blk g" style="top:360.0px;height:36.0px"><b>晚饭</b></div></div><div class="colm "><div class="blk free" style="top:72.0px;height:54.0px"><b>空着</b>去办护照？</div><div class="blk w" style="top:198.0px;height:36.0px"><b>部门会</b></div><div class="blk tr" style="top:234.0px;height:16.8px">地铁 28 分</div><div class="blk f" style="top:252.0px;height:24.0px"><b>华西拿报告</b></div><div class="blk f" style="top:324.0px;height:18.0px"><b>接孩子</b></div></div><div class="colm "><div class="blk g  half-l" style="top:18.0px;height:342.0px"><b>青城山一日游</b>带孩子</div><div class="blk f conf half-r" style="top:72.0px;height:36.0px"><b>钢琴课</b>冲突</div></div><div class="colm "><div class="blk g" style="top:72.0px;height:36.0px"><b>买菜</b></div><div class="blk f" style="top:360.0px;height:72.0px"><b>陪父母吃饭</b></div></div></div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>电脑上是完整的周日历</b>（8 点到 20 点），斜纹块是路上的时间，黄框是冲突，蓝色虚线是建议利用的空档。</li><li>点任意一块打开右侧的事项详情；拖动可以改时间，松手后马上检查前后来不来得及。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-detail">
+      <div class="desk-label">电脑版 · 事项详情</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="dpage">
+  <div class="dhead">
+    <div><div class="dtitle">接孩子</div><div class="summary" style="margin-top:6px"><span class="chip family">家庭</span><span class="chip">每周二、四</span><span class="chip warn">今天来不及</span></div></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost">删除</button><button class="btn">编辑</button></div>
+  </div>
+  <div class="detail-desk">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="bigmap">
+        <svg viewBox="0 0 700 380" preserveAspectRatio="xMidYMid slice" aria-label="从公司到少年宫的三种路线示意">
+          <rect width="700" height="380" fill="var(--map-land)"/>
+          <path d="M0 260 C140 220 260 290 400 250 S620 190 700 210" stroke="var(--map-water)" stroke-width="18" fill="none"/>
+          <path d="M90 0 L120 380 M340 0 L320 380 M580 0 L610 380 M0 100 L700 120 M0 330 L700 320" stroke="var(--map-road)" stroke-width="10" fill="none"/>
+          <path d="M560 320 C470 300 380 240 300 170 S170 90 130 70" stroke="var(--muted)" stroke-width="4" fill="none" stroke-dasharray="3 6" stroke-linecap="round"/>
+          <path d="M560 320 C540 230 430 150 300 120 S180 80 130 70" stroke="var(--accent)" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path d="M560 320 C420 330 260 300 200 200 S150 100 130 70" stroke="var(--warn)" stroke-width="4" fill="none" stroke-dasharray="10 7" stroke-linecap="round"/>
+          <circle cx="560" cy="320" r="9" fill="var(--accent)"/><circle cx="130" cy="70" r="9" fill="var(--family)"/>
+          <g font-size="12" fill="var(--ink)"><text x="545" y="350" text-anchor="end">天府软件园（1 对 1 结束）</text><text x="148" y="60">成都市少年宫</text>
+          <text x="420" y="168" fill="var(--accent)">地铁 38 分</text><text x="250" y="315" fill="var(--warn)">打车 45 分（晚高峰）</text><text x="330" y="215" fill="var(--muted)">骑车 52 分</text></g>
+        </svg>
+      </div>
+      <div class="ways3">
+        <div class="way"><span>打车</span><b>45 分</b><span class="bad">晚 30 分钟 · 约 ¥42</span></div>
+        <div class="way on"><span>地铁</span><b>38 分</b><span class="bad">晚 23 分钟 · ¥4</span></div>
+        <div class="way"><span>骑车</span><b>52 分</b><span class="bad">晚 37 分钟</span></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="list">
+        <div class="row"><div class="l"><span class="num">今天 17:00 – 17:15</span><span>放学时间，晚了老师会等 15 分钟</span></div></div>
+        <div class="row"><div class="l"><span>成都市少年宫（青羊）</span><span>文化宫街 1 号 · 东门</span></div><span class="r">高德导航 ›</span></div>
+        <div class="row"><div class="l"><span>上一件事</span><span>1 对 1 · 天府软件园 · 16:45 结束</span></div><span class="r">›</span></div>
+      </div>
+      <div class="check warn"><b>怎么都来不及</b><span>推荐把 1 对 1 挪到 15:00（那段正空着），或者请家人去接。</span><span style="color:var(--accent);margin-top:4px">去"今天"里选 ›</span></div>
+      <div class="list">
+        <div class="row"><div class="l"><span>出发提醒</span><span>按选中的地铁，提前 10 分钟</span></div><span class="r num">16:12 ›</span></div>
+        <div class="row"><div class="l"><span>家人也收到</span><span>以后支持，先占位</span></div><span class="toggle"></span></div>
+        <div class="row"><div class="l"><span>备注</span><span>周四带水壶和外套</span></div><span class="r">›</span></div>
+      </div>
+      <div class="muted small">11 月 3 日在对话里加的 · 改时间后会重新检查前后的事</div>
+    </div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>左边大地图画出三种走法</b>，右边是时间、地点、上一件事、提醒这些信息。</li><li>从本周日历点进来时，以右侧面板的形式打开，不离开日历。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-due">
+      <div class="desk-label">电脑版 · 待办与到期</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span class="on">今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="dpage">
+  <div class="dhead"><div><div class="dtitle">待办与到期</div><div class="dsub">没定时间的事，以及证件、保险、车、缴费这些到期事项</div></div></div>
+  <div class="drop"><div><b>把照片拖到这里</b><span>证件、保单、行驶证、缴费单都可以，自动认出到期日。照片认完就删，只存日期；身份证号这类信息不存。</span></div><button class="btn">选择照片</button></div>
+  <div class="two">
+    <div class="colx">
+      <div class="section-title">待办 · 3 件</div>
+      <div class="list">
+        <div class="row"><div class="l"><span>交物业费</span><span>周六截止 · ¥486</span></div><button class="btn ghost sm">排进日程</button></div>
+        <div class="row"><div class="l"><span>给孩子报寒假游泳班</span><span>12 月 1 日开始报名</span></div><button class="btn ghost sm">排进日程</button></div>
+        <div class="row"><div class="l"><span>整理 10 月报销票据</span><span>没有截止日期</span></div><button class="btn ghost sm">排进日程</button></div>
+      </div>
+      <div class="composer" style="margin-top:0"><span class="grow">加一件待办，比如：下周前把车洗了</span></div>
+    </div>
+    <div class="colx">
+      <div class="section-title">到期 · 6 项</div>
+      <div class="list due">
+        <div class="row"><div class="l"><span>物业费<span class="who">家</span></span><span>¥486 · 每季度</span></div><div class="days-left hot"><b>2 天</b>11/15</div></div>
+        <div class="row"><div class="l"><span>交强险 · 川A·D2···<span class="who">车</span></span><span>到期当天就不能上路</span></div><div class="days-left warm"><b>19 天</b>12/02</div></div>
+        <div class="row"><div class="l"><span>护照<span class="who">我</span></span><span>出境要有 6 个月以上有效期 · 本周五 10:00–11:30 空着可以去</span></div><div class="days-left warm"><b>52 天</b>01/03</div></div>
+        <div class="row"><div class="l"><span>孩子年度体检<span class="who">孩子</span></span><span>去年在市妇幼做的</span></div><div class="days-left"><b>71 天</b>01/22</div></div>
+        <div class="row"><div class="l"><span>车辆年检<span class="who">车</span></span><span>6 年免检，第 6 年要上线</span></div><div class="days-left"><b>5 个月</b>04/18</div></div>
+        <div class="row"><div class="l"><span>身份证<span class="who">妈妈</span></span><span>到期前 3 个月可以换</span></div><div class="days-left"><b>7 个月</b>06/30</div></div>
+      </div>
+    </div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>待办和到期左右两栏</b>，手机上是切换标签。</li><li><b>照片可以直接拖进来</b>，一次拖多张。</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 旅行服务 -->
+  <section class="group" id="g-travel">
+    <div class="group-head"><h2>旅行服务</h2><p>变化不大，行程挪过来放在最上面。</p></div>
+    <div class="screens">
+      <section class="col" id="p-travel">
+        <div class="phone">
+          <div class="status"><span class="num">8:30</span><span>5G</span></div>
+          <div class="screen">
+            <div class="head" style="padding-top:8px"><div><div class="date">旅行服务</div><div class="sub">查机票酒店、找美食和门票；下单在平台完成</div></div></div>
+            <div class="section-title">我的行程 · 全部 4 个 ›</div>
+            <div class="trip-now">
+              <div class="top">
+                <span class="chip life" style="align-self:flex-start">周六出发</span>
+                <b>青城山一日游</b>
+                <span class="muted small">11/15 周六 · 带孩子 · 动车车次待定</span>
+              </div>
+              <div class="foot"><span>和周六 10:00 钢琴课冲突</span><span style="color:var(--accent)">去处理 ›</span></div>
+            </div>
+            <div class="list">
+              <div class="row"><div class="l"><span>杭州 · 出差 2 天</span><span>11/25–26 · 已订酒店</span></div><span class="r">›</span></div>
+            </div>
+            <div class="section-title">服务</div>
+            <div class="svc">
+              <div>机票比价</div><div>酒店比价</div><div>美食</div><div>景点门票</div>
+              <div>地图</div><div>天气</div><div>热门目的地</div><div>我的收藏</div>
+            </div>
+            <div class="composer"><span class="grow">周末想出去玩？说说想去哪</span><span class="mic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span>今天</span><span class="on">旅行服务</span><span>我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>旅行服务 <span class="st mod">小改</span></h3>
+          <ul>
+            <li><b>"我的行程"挪到这里，放在最上面</b>：最近一个行程大卡片，和日常安排冲突的直接提示。</li>
+            <li><b>8 个入口改成宫格</b>，一屏看完。</li>
+            <li>机票、酒店、美食、门票、地图、天气、行程详情这些页面都不变。</li>
+            <li>行程那几天的安排自动进"今天"和"本周"。</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <div class="desk-block" id="d-travel">
+      <div class="desk-label">电脑版 · 旅行服务</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span>今天</span><span class="on">旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar">星</span></div></div>
+<div class="dpage">
+  <div><div class="dtitle">旅行服务</div><div class="dsub">查机票酒店、找美食和景点门票、看地图和天气。比价结果来自已接入的平台，下单在平台完成。</div></div>
+  <div class="section-title">我的行程 · 全部 4 个 ›</div>
+  <div class="trips3">
+    <div class="trip-now"><div class="top"><span class="chip life" style="align-self:flex-start">周六出发</span><b>青城山一日游</b><span class="muted small">11/15 周六 · 带孩子 · 动车车次待定</span></div><div class="foot"><span>和周六 10:00 钢琴课冲突</span><span style="color:var(--accent)">去处理 ›</span></div></div>
+    <div class="trip-now"><div class="top"><span class="chip work" style="align-self:flex-start">12 天后</span><b>杭州 · 出差 2 天</b><span class="muted small">11/25–26 · 已订酒店 · 高铁待定</span></div><div class="foot"><span>2 场会议已排进日程</span><span style="color:var(--accent)">查看 ›</span></div></div>
+    <div class="trip-now"><div class="top"><span class="chip" style="align-self:flex-start">规划中</span><b>大理 5 天</b><span class="muted small">12 月下旬 · 3 套方案待选</span></div><div class="foot"><span>上次聊到选住古城还是洱海边</span><span style="color:var(--accent)">继续 ›</span></div></div>
+  </div>
+  <div class="section-title">服务</div>
+  <div class="svc-desk">
+    <div><b>机票比价</b><span>按日期查航班，比较各平台价格和退改规则</span></div>
+    <div><b>酒店比价</b><span>按城市和入住日期找酒店，比较同房型报价</span></div>
+    <div><b>美食</b><span>附近和目的地的餐厅，按菜系、人均、距离筛选</span></div>
+    <div><b>景点门票</b><span>开放时间、预约和退改规则，比较门票价格</span></div>
+    <div><b>地图</b><span>查地点、看路线，跳转高德导航或打车</span></div>
+    <div><b>天气</b><span>未来几天的天气和出行建议</span></div>
+    <div><b>热门目的地</b><span>挑一个城市，看景点美食或让星络规划</span></div>
+    <div><b>我的收藏</b><span>收藏的方案、酒店、餐厅和景点</span></div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>行程一行三张卡片</b>，最近要出发的放第一张；和日常安排冲突的直接提示。</li><li><b>服务入口保留现在的说明文字</b>，电脑上地方够。</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 我的 -->
+  <section class="group" id="g-me">
+    <div class="group-head"><h2>我的</h2><p>现在一整页很长，改成列表，常用的放前面。</p></div>
+    <div class="screens">
+      <section class="col" id="p-me">
+        <div class="phone">
+          <div class="status"><span class="num">8:30</span><span>5G</span></div>
+          <div class="screen">
+            <div class="account">
+              <div class="avatar">星</div>
+              <div><div class="n">star</div><div class="muted small">会员 · 2027-02-05 到期</div></div>
+            </div>
+            <div class="credit">
+              <div><div class="muted small">可用积分</div><b>1,286</b><div class="muted small">会员期内不扣积分</div></div>
+              <button class="btn sm">购买积分</button>
+            </div>
+            <div class="section-title">常去的地点 · 算出门时间靠它们</div>
+            <div class="places">
+              <div class="place-tile"><b>家</b>金沙 · 清江西路</div>
+              <div class="place-tile"><b>公司</b>天府软件园 E 区</div>
+              <div class="place-tile"><b>少年宫</b>孩子上课</div>
+            </div>
+            <div class="list">
+              <div class="row"><div class="l"><span>提醒与推送</span><span>前一晚 21:30 · 出门前 10 分钟</span></div><span class="r">›</span></div>
+              <div class="row"><div class="l"><span>家人</span><span>以后支持：家人接收家庭类提醒</span></div><span class="r">›</span></div>
+              <div class="row"><div class="l"><span>助手记住的事</span><span>12 条</span></div><span class="r">›</span></div>
+              <div class="row"><div class="l"><span>日历订阅</span><span>同步到 iPhone 日历</span></div><span class="r">›</span></div>
+            </div>
+            <div class="list">
+              <div class="row"><span>外观</span><span class="r">跟随系统 ›</span></div>
+              <div class="row"><span>账号与安全</span><span class="r">邮箱、密码、注销 ›</span></div>
+              <div class="row"><span>对话记录</span><span class="r">›</span></div>
+              <div class="row"><span>协议与联系我们</span><span class="r">›</span></div>
+            </div>
+          </div>
+          <div class="tabbar"><span>问星络</span><span>今天</span><span>旅行服务</span><span class="on">我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>我的 <span class="st mod">改造</span></h3>
+          <ul>
+            <li><b>常去的地点提到前面</b>：所有出门时间都靠它们算，没填就提示去填。</li>
+            <li><b>长页拆成列表</b>：现在的邮箱、密码、记忆、Bark、简报、日历订阅、注销都挪进二级页。</li>
+            <li>积分卡片保留在第一屏。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="col" id="p-push">
+        <div class="phone">
+          <div class="status"><span class="num">8:31</span><span>5G</span></div>
+          <div class="navbar"><span class="back">‹ 我的</span>提醒与推送</div>
+          <div class="screen">
+            <div class="list">
+              <div class="row"><div class="l"><span>推到哪里</span><span>iPhone · Bark</span></div><span class="chip ok">已连接</span></div>
+            </div>
+            <div class="section-title">什么时候推</div>
+            <div class="list">
+              <div class="row"><div class="l"><span>前一晚概览</span><span>明天几件事、几点出门、要你先定的事</span></div><span class="r num">21:30 <span class="toggle on"></span></span></div>
+              <div class="row"><div class="l"><span>出门提醒</span><span>按当时路况算，提前多久</span></div><span class="r num">10 分钟 <span class="toggle on"></span></span></div>
+              <div class="row"><div class="l"><span>早上简报</span><span>天气、今天的安排、快出发的行程</span></div><span class="r num">07:30 <span class="toggle"></span></span></div>
+              <div class="row"><div class="l"><span>到期提醒</span><span>证件、保险、缴费，提前多久</span></div><span class="r">30 / 7 / 1 天 <span class="toggle on"></span></span></div>
+            </div>
+            <div class="section-title">什么时候别推</div>
+            <div class="list">
+              <div class="row"><div class="l"><span>周末不推概览</span><span>出门提醒照常</span></div><span class="toggle on"></span></div>
+              <div class="row"><div class="l"><span>安静时段</span><span>这段时间只记下，不响</span></div><span class="r num">22:30–07:00 ›</span></div>
+            </div>
+            <button class="btn ghost" style="align-self:flex-start">发一条测试推送</button>
+          </div>
+          <div class="tabbar"><span>问星络</span><span>今天</span><span>旅行服务</span><span class="on">我的</span></div>
+        </div>
+        <div class="cap">
+          <h3>提醒与推送 <span class="st mod">改造</span></h3>
+          <ul>
+            <li><b>合并现在的 Bark 和每日简报</b>两块设置。</li>
+            <li><b>按"什么时候推 / 什么时候别推"分组</b>，每项一个开关。</li>
+            <li>早上简报默认关，因为前一晚概览已经说过一遍。</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <div class="desk-block" id="d-me">
+      <div class="desk-label">电脑版 · 我的</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span>今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar on-me">星</span></div></div>
+<div class="me-desk">
+  <div class="me-nav"><span class="on">概览</span><span>积分与会员</span><span>常去的地点</span><span>提醒与推送</span><span>家人</span><span>助手记住的事</span><span>日历订阅</span><span class="sep"></span><span>外观</span><span>账号与安全</span><span>对话记录</span><span>协议与联系我们</span></div>
+  <div class="me-main">
+    <div class="me-row">
+      <div class="acct"><div class="avatar">星</div><div><div style="font-weight:600;font-size:17px">star</div><div class="muted small">会员 · 2027-02-05 到期 · 时区 Asia/Shanghai</div></div></div>
+      <div class="credit"><div><div class="muted small">可用积分</div><b>1,286</b><div class="muted small">会员期内不扣积分 · 今天赠送剩 20 / 20</div></div><button class="btn sm">购买积分</button></div>
+    </div>
+    <div class="section-title">常去的地点 · 算出门时间靠它们</div>
+    <div class="places4">
+      <div class="place-tile"><b>家</b>金沙 · 清江西路</div>
+      <div class="place-tile"><b>公司</b>天府软件园 E 区</div>
+      <div class="place-tile"><b>少年宫</b>孩子上课</div>
+      <div class="place-tile add">＋ 添加地点</div>
+    </div>
+    <div class="me-row">
+      <div class="list">
+        <div class="row"><div class="l"><span>提醒与推送</span><span>前一晚 21:30 · 出门前 10 分钟</span></div><span class="r">›</span></div>
+        <div class="row"><div class="l"><span>日历订阅</span><span>已同步到 1 台 iPhone</span></div><span class="r">›</span></div>
+      </div>
+      <div class="list">
+        <div class="row"><div class="l"><span>助手记住的事</span><span>12 条 · 最近：孩子周二、四在少年宫上课</span></div><span class="r">›</span></div>
+        <div class="row"><div class="l"><span>家人</span><span>以后支持</span></div><span class="r">›</span></div>
+      </div>
+    </div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>电脑上改成左侧菜单 + 右侧内容</b>，菜单项就是手机上的二级页。</li><li>概览页放账号、积分、常去的地点，以及几项常用设置的当前状态。</li></ul></div>
+    </div>
+
+    <div class="desk-block" id="d-push">
+      <div class="desk-label">电脑版 · 提醒与推送</div>
+      <div class="desk-scroll"><div class="desk "><div class="chrome"><i></i><i></i><i></i></div><div class="topnav"><div class="brand"><span class="brandmark">星</span>星络</div><div class="navs"><span>问星络</span><span>今天</span><span>旅行服务 ▾</span></div><div class="right"><span>成都</span><span>收藏</span><span class="avatar on-me">星</span></div></div>
+<div class="me-desk">
+  <div class="me-nav"><span>概览</span><span>积分与会员</span><span>常去的地点</span><span class="on">提醒与推送</span><span>家人</span><span>助手记住的事</span><span>日历订阅</span><span class="sep"></span><span>外观</span><span>账号与安全</span><span>对话记录</span><span>协议与联系我们</span></div>
+  <div class="me-main">
+    <div class="dtitle" style="font-size:22px">提醒与推送</div>
+    <div class="push-desk">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="list"><div class="row"><div class="l"><span>推到哪里</span><span>iPhone · Bark</span></div><span class="chip ok">已连接</span></div></div>
+        <div class="section-title">什么时候推</div>
+        <div class="list">
+          <div class="row"><div class="l"><span>前一晚概览</span><span>明天几件事、几点出门、要你先定的事</span></div><span class="r num">21:30 <span class="toggle on"></span></span></div>
+          <div class="row"><div class="l"><span>出门提醒</span><span>按当时路况算，提前多久</span></div><span class="r num">10 分钟 <span class="toggle on"></span></span></div>
+          <div class="row"><div class="l"><span>早上简报</span><span>天气、今天的安排、快出发的行程</span></div><span class="r num">07:30 <span class="toggle"></span></span></div>
+          <div class="row"><div class="l"><span>到期提醒</span><span>证件、保险、缴费，提前多久</span></div><span class="r">30 / 7 / 1 天 <span class="toggle on"></span></span></div>
+        </div>
+        <div class="section-title">什么时候别推</div>
+        <div class="list">
+          <div class="row"><div class="l"><span>周末不推概览</span><span>出门提醒照常</span></div><span class="toggle on"></span></div>
+          <div class="row"><div class="l"><span>安静时段</span><span>这段时间只记下，不响</span></div><span class="r num">22:30–07:00 ›</span></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-title">预览：明晚 21:30 会收到</div>
+        <div class="preview-lock">
+          <span class="t">iPhone 锁屏</span>
+          <div class="note"><div class="app"><b>星络</b><span>21:30</span></div><div class="tt">明天 3 件事，8:40 出门</div><div class="bd">第一件 9:30 站会。明天多云。下午 15:00 华西拿报告，记得带妈妈的身份证和就诊卡。</div></div>
+        </div>
+        <button class="btn ghost" style="align-self:flex-start">发一条测试推送</button>
+      </div>
+    </div>
+  </div>
+</div></div></div>
+      <div class="cap desk-cap"><ul><li><b>右边加一个预览</b>，改了设置马上看到明晚会收到什么。</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 锁屏 -->
+  <section class="group" id="g-lock">
+    <div class="group-head"><h2>锁屏推送</h2><p>不打开星络也知道明天怎么过。这是手机专属的，电脑上没有对应页面；设置和预览在电脑版"提醒与推送"里。</p></div>
+    <div class="screens">
+      <section class="col" id="p-lock">
+        <div class="phone">
+          <div class="lock">
+            <div class="status"><span></span><span>5G</span></div>
+            <div class="clock"><div class="d">11月12日 星期三</div><div class="h">21:30</div></div>
+            <div class="note">
+              <div class="app"><b>星络</b><span>现在</span></div>
+              <div class="tt">明天 6 件事，8:35 出门</div>
+              <div class="bd">第一件 9:30 周会（软件园）。明天小雨，记得带伞。有 1 件要你先定：开完 1 对 1 再去接孩子来不及。</div>
+            </div>
+            <div class="peek">
+              <div class="r"><span class="tm">08:35</span><span>出门 · 地铁 1 号线</span></div>
+              <div class="r"><span class="tm">09:30</span><span>周会</span></div>
+              <div class="r"><span class="tm">11:30</span><span>拜访客户 · 环球中心</span></div>
+              <div class="r"><span class="tm">13:40</span><span>方案评审 → 1 对 1</span></div>
+              <div class="r"><span class="tm">17:00</span><span class="warnline">接孩子 · 来不及，点开选</span></div>
+            </div>
+            <div class="note">
+              <div class="app"><b>星络</b><span>明天 08:25</span></div>
+              <div class="tt">10 分钟后出门</div>
+              <div class="bd">去天府软件园，地铁 1 号线，现在不堵。带伞。</div>
+            </div>
+            <div class="hint">第二条是明早会收到的样子</div>
+          </div>
+        </div>
+        <div class="cap">
+          <h3>前一晚推送、出门提醒 <span class="st new">新增</span></h3>
+          <ul>
+            <li><b>晚上推明天的概览</b>，要你先定的事单独点出来，点开直接进"今天"。</li>
+            <li><b>出门前再推一次</b>，按当时路况算。</li>
+            <li>复用：Bark 推送、定时任务、出发时间计算。</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

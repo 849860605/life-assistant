@@ -32,9 +32,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 首页的"今日安排"：今天的日程，加上进行中旅行当天的安排，按时间排；每项带坐标（导航、打车用），
+ * "今天"页和首页的一天安排：某天的日程，加上进行中旅行那天的安排，按时间排；每项带坐标（导航、打车用），
  * 还没开始的几项按高德驾车路线估"几点出发、路上多久、打车约多少钱"。
- * 出发地：旅行中是当晚住的酒店（行程里相邻两项的路程直接用行程算好的），平时是"我的"里设的家。
+ * 出发地：当天第一件有地点的事从家（旅行中是当晚住的酒店）出发，之后每件从上一件事的地点出发；
+ * 上一件事结束再走赶不上的，记下会晚到几分钟。旅行项之间的路程直接用行程算好的。
+ * 今天两小时内开始的事按现在的路况算（快出门了，要准），其余用缓存的路线估个大概。
  */
 @Slf4j
 @Service
@@ -47,7 +49,11 @@ public class TodayAgenda {
     /** 建议出发时间在路上时间之外再留这么多分钟 */
     static final int BUFFER_MINUTES = 10;
     /** 最多给这么多项估路程（每项一次高德路线查询） */
-    private static final int MAX_ROUTES = 3;
+    private static final int MAX_ROUTES = 8;
+    /** 能查的日期范围：前后这么多天 */
+    private static final int MAX_DAYS_AWAY = 62;
+    /** 今天多少分钟内开始的事按实时路况算路程 */
+    private static final int LIVE_WITHIN_MINUTES = 120;
     private static final Set<String> TRIP_TYPES = Set.of("SPOT", "FOOD", "HOTEL", "TRANSPORT");
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -62,12 +68,12 @@ public class TodayAgenda {
      * 一项安排：kind 是 EVENT（日程）或 TRIP（行程里的一项）；time、end 是 HH:mm（全天的 time 为"全天"）；
      * place 是地点名，lng、lat 是高德坐标（找不到为空，前端就不显示导航）；minutes、taxi 是从出发地过去的车程和打车费估算，
      * from 是从哪出发（"家"、酒店名、上一站名），mode 是这段路怎么走（DRIVE、WALK、TRANSIT），leaveAt 是建议出发时间；
- * past 表示已经过了开始时间。
-     * tripId 只有行程项有，点进去看行程。
+ * past 表示已经结束（有结束时间按结束时间算，没有按开始时间算），ongoing 表示已经开始、还没结束。
+     * tripId 只有行程项有，点进去看行程。late 是上一件事结束再走会晚到几分钟（赶得上为空）。
      */
     public record Entry(String kind, String id, String time, String end, String title, String place, String note,
                         String type, Double lng, Double lat, Integer minutes, Integer taxi, String from,
-                        String mode, String leaveAt, boolean past, Long tripId) {
+                        String mode, String leaveAt, boolean past, Long tripId, Integer late, boolean ongoing) {
     }
 
     /** 今天在旅行中：哪个行程、第几天、一共几天。 */
@@ -80,9 +86,19 @@ public class TodayAgenda {
 
     /** 今天的安排；city 是页面当前城市，用来在高德里找日程地点。 */
     public Agenda today(UserCtx ctx, String city) {
+        return day(ctx, city, null);
+    }
+
+    /** 某一天的安排（date 为空是今天，只能查前后两个月内）；不是今天时不标"已过"。 */
+    public Agenda day(UserCtx ctx, String city, LocalDate date) {
         ZoneId zone = userService.zoneOf(ctx.userId());
         ZonedDateTime now = ZonedDateTime.now(zone);
-        LocalDate today = now.toLocalDate();
+        LocalDate today = date == null ? now.toLocalDate() : date;
+        if (Math.abs(ChronoUnit.DAYS.between(now.toLocalDate(), today)) > MAX_DAYS_AWAY) {
+            throw new com.lifeassistant.common.error.BizException(com.lifeassistant.common.error.ErrorCode.BAD_REQUEST,
+                    "只能看前后两个月内的安排");
+        }
+        boolean isToday = today.equals(now.toLocalDate());
         String home = homeAddress(ctx);
         double[] homePoint = home == null ? null : places.center(home).orElse(null);
 
@@ -91,8 +107,13 @@ public class TodayAgenda {
         List<Entry> entries = new ArrayList<>();
         int routes = 0;
 
-        List<ScheduleEvent> events = scheduleService.list(ctx, today.atStartOfDay(zone).toOffsetDateTime(),
-                today.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
+        List<ScheduleEvent> events = new ArrayList<>(scheduleService.list(ctx, today.atStartOfDay(zone).toOffsetDateTime(),
+                today.plusDays(1).atStartOfDay(zone).toOffsetDateTime()));
+        events.sort(Comparator.comparing(ScheduleEvent::getStartAt));
+        // 上一件有地点的事：下一件从这里出发
+        double[] prevPoint = null;
+        String prevName = null;
+        LocalTime prevEnd = null;
         for (ScheduleEvent e : events) {
             // 旅行中，行程建的提醒和行程安排重复，只列行程安排
             if (ongoing.isPresent() && TripService.SCHEDULE_SOURCE.equals(e.getSource())) {
@@ -100,28 +121,40 @@ public class TodayAgenda {
             }
             boolean allDay = Boolean.TRUE.equals(e.getAllDay());
             LocalTime start = e.getStartAt().atZoneSameInstant(zone).toLocalTime();
-            String end = e.getEndAt() == null || allDay ? null : e.getEndAt().atZoneSameInstant(zone).format(HM);
-            boolean past = !allDay && start.isBefore(now.toLocalTime());
+            LocalTime endTime = e.getEndAt() == null || allDay ? null : e.getEndAt().atZoneSameInstant(zone).toLocalTime();
+            String end = endTime == null ? null : endTime.format(HM);
+            boolean past = isToday && !allDay && ended(start, endTime, now.toLocalTime());
+            boolean going = isToday && !allDay && !past && endTime != null && started(start, now.toLocalTime());
             double[] point = locate(e.getLocation(), searchCity);
             Integer minutes = null;
             Integer taxi = null;
             String leaveAt = null;
-            // 旅行中从酒店出发，平时从家出发
-            double[] origin = ongoing.map(Ongoing::stayPoint).orElse(homePoint);
-            String from = ongoing.isPresent() ? ongoing.get().stayName() : homePoint == null ? null : "家";
-            if (!past && !allDay && point != null && origin != null && routes < MAX_ROUTES) {
+            Integer late = null;
+            // 第一件从家（旅行中从酒店）出发，之后从上一件事那里出发
+            double[] origin = prevPoint != null ? prevPoint : ongoing.map(Ongoing::stayPoint).orElse(homePoint);
+            String from = prevPoint != null ? prevName
+                    : ongoing.isPresent() ? ongoing.get().stayName() : homePoint == null ? null : "家";
+            if (!past && !going && !allDay && point != null && origin != null && !samePlace(origin, point) && routes < MAX_ROUTES) {
                 routes++;
-                Optional<AmapPlaceService.Route> route = route(origin, point);
+                boolean live = isToday && ChronoUnit.MINUTES.between(now.toLocalTime(), start) <= LIVE_WITHIN_MINUTES;
+                Optional<AmapPlaceService.Route> route = route(origin, point, live);
                 if (route.isPresent()) {
                     minutes = route.get().minutes();
                     taxi = route.get().taxi();
-                    leaveAt = start.minusMinutes(minutes + BUFFER_MINUTES).format(HM);
+                    late = prevPoint == null ? null : lateBy(prevEnd, minutes, start);
+                    // 赶不上就是上一件一结束马上走
+                    leaveAt = late != null ? prevEnd.format(HM) : start.minusMinutes(minutes + BUFFER_MINUTES).format(HM);
                 }
             }
             entries.add(new Entry("EVENT", String.valueOf(e.getId()), allDay ? "全天" : start.format(HM), end,
                     e.getTitle(), e.getLocation(), e.getDescription(), null, point == null ? null : point[0],
                     point == null ? null : point[1], minutes, taxi, minutes == null ? null : from,
-                    minutes == null ? null : Itinerary.DRIVE, leaveAt, past, null));
+                    minutes == null ? null : Itinerary.DRIVE, leaveAt, past, null, late, going));
+            if (!allDay && point != null) {
+                prevPoint = point;
+                prevName = StringUtils.hasText(e.getLocation()) ? e.getLocation() : e.getTitle();
+                prevEnd = e.getEndAt() == null ? start.plusHours(1) : e.getEndAt().atZoneSameInstant(zone).toLocalTime();
+            }
         }
 
         TripToday tripToday = null;
@@ -134,20 +167,58 @@ public class TodayAgenda {
                     continue;
                 }
                 LocalTime start = parseTime(item.start());
-                boolean past = start != null && start.isBefore(now.toLocalTime());
+                LocalTime endTime = item.end() == null ? null : parseTime(item.end());
+                boolean past = isToday && ended(start, endTime, now.toLocalTime());
+                boolean going = isToday && !past && endTime != null && started(start, now.toLocalTime());
                 Itinerary.Leg leg = previous == null || o.day().legs() == null ? null : o.day().legs().stream()
                         .filter(l -> item.id().equals(l.to())).findFirst().orElse(null);
                 Integer minutes = leg == null ? null : leg.minutes();
                 String leaveAt = minutes == null || start == null ? null : start.minusMinutes(minutes).format(HM);
                 entries.add(new Entry("TRIP", item.id(), item.start(), item.end(), item.name(), item.address(),
                         item.note(), item.type(), item.lng(), item.lat(), minutes, leg == null ? null : leg.taxi(),
-                        minutes == null ? null : previous.name(), leg == null ? null : leg.mode(), past ? null : leaveAt,
-                        past, o.trip().getId()));
+                        minutes == null ? null : previous.name(), leg == null ? null : leg.mode(),
+                        past || going ? null : leaveAt, past, o.trip().getId(), null, going));
                 previous = item;
             }
         }
         entries.sort(Comparator.comparing((Entry x) -> "全天".equals(x.time()) ? "" : x.time()));
         return new Agenda(today.toString(), entries, tripToday, home);
+    }
+
+    /**
+     * 上一件事 prevEnd 结束后马上走、路上 minutes 分钟，比 start 晚到几分钟；赶得上（或不知道上一件几点结束）返回空。
+     */
+    static Integer lateBy(LocalTime prevEnd, int minutes, LocalTime start) {
+        if (prevEnd == null || start == null) {
+            return null;
+        }
+        long late = ChronoUnit.MINUTES.between(start, prevEnd.plusMinutes(minutes));
+        // 结束时间跨过午夜（plusMinutes 绕回去）时不算
+        return late > 0 && late < 12 * 60 ? (int) late : null;
+    }
+
+    /** 到 now 已经开始了没有。 */
+    static boolean started(LocalTime start, LocalTime now) {
+        return start != null && !now.isBefore(start);
+    }
+
+    /**
+     * 到 now 已经结束了没有：有结束时间按结束时间算，没有按开始时间算；
+     * 结束时间比开始早的是第二天才结束（红眼航班、跨夜火车），当天都不算结束。
+     */
+    static boolean ended(LocalTime start, LocalTime end, LocalTime now) {
+        if (start == null) {
+            return false;
+        }
+        if (end == null) {
+            return start.isBefore(now);
+        }
+        return !end.isBefore(start) && !now.isBefore(end);
+    }
+
+    /** 两个坐标相距不到约 150 米，当成同一个地方，不查路线。 */
+    private static boolean samePlace(double[] a, double[] b) {
+        return Math.abs(a[0] - b[0]) < 0.0015 && Math.abs(a[1] - b[1]) < 0.0015;
     }
 
     /** 读"我的"里设的家的地址，没设返回空。 */
@@ -228,9 +299,9 @@ public class TodayAgenda {
         }
     }
 
-    private Optional<AmapPlaceService.Route> route(double[] from, double[] to) {
+    private Optional<AmapPlaceService.Route> route(double[] from, double[] to, boolean live) {
         try {
-            return places.driving(from, to);
+            return live ? places.drivingLive(from, to) : places.driving(from, to);
         } catch (RuntimeException e) {
             log.warn("今日安排查路线失败：{}", e.getMessage());
             return Optional.empty();

@@ -5,11 +5,12 @@ import type {
   Brief,
   TodayAgenda,
   BriefSettings,
+  DayReminderSettings,
   UploadView,
   BookingState, ChangeReason, ChatMessage, Conversation, DayPreview, FlightPick, FlightPreview, FlightRules, FlightSearch, FoodResult, DayTickets, HotelComparison, HotelSearchResult, SpotDetail, SpotRules, TicketProduct, TuniuTicket, TicketSpot, TuniuCabin, StayPick, StayPreview, Meal, MealPreview, MemoryCategory, MemoryItem, OptimizeGoal, Place, PlacePick,
   ScheduleEvent, TokenView, PayOrder, PayQuery, MembershipView, MembershipLog,
   TripDetail, TripVersion, Trip, UserView, EmailCodePurpose, TransportOption, TransportOptions, TransportPreview,
-  WeatherBoard, WeatherToday, TripForecast, SwapPreview, TripBooking, TripExpense, BookingInput, ExpenseInput, Favorite, UserAddress, FlightStatusResult, FlightStatusInfo, CreditView, CreditEntry } from "./types";
+  WeatherBoard, WeatherToday, TripForecast, SwapPreview, TripBooking, TripExpense, BookingInput, ExpenseInput, Favorite, UserAddress, FlightStatusResult, FlightStatusInfo, CreditView, CreditEntry, SharedTrip } from "./types";
 
 /** 拼查询串，跳过空值。 */
 function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -84,13 +85,16 @@ export const api = {
   /** 清掉当前话题，下一句当新话题 */
   clearConversationState: (id: string) => request<void>("DELETE", `/api/v1/conversations/${id}/state`),
   brief: () => request<Brief>("GET", "/api/v1/brief"),
-  today: (city: string) => request<TodayAgenda>("GET", "/api/v1/home/today" + qs({ city })),
+  today: (city: string, date?: string) => request<TodayAgenda>("GET", "/api/v1/home/today" + qs({ city, date })),
   homeAddress: () => request<{ address: string | null }>("GET", "/api/v1/home/address"),
   saveHomeAddress: (address: string) => request<{ address: string | null }>("PUT", "/api/v1/home/address", { address }),
   briefSettings: () => request<BriefSettings>("GET", "/api/v1/brief/settings"),
   saveBriefSettings: (s: { enabled: boolean; sendTime: string; city?: string | null }) =>
     request<BriefSettings>("PUT", "/api/v1/brief/settings", s),
   pushBrief: () => request<Brief>("POST", "/api/v1/brief/push"),
+  dayReminders: () => request<DayReminderSettings>("GET", "/api/v1/day-reminders"),
+  saveDayReminders: (s: Omit<DayReminderSettings, "hasChannel">) => request<DayReminderSettings>("PUT", "/api/v1/day-reminders", s),
+  pushTomorrow: () => request<{ title: string; body: string }>("POST", "/api/v1/day-reminders/tomorrow"),
   /** 上传文件并识别，图片和扫描件要十几秒 */
   transcribe: (file: File) => upload<{ text: string }>("/api/v1/speech/transcribe", { path: URL.createObjectURL(file), name: file.name, file }),
   uploadFile: (file: { path: string; name?: string; file?: File }) => upload<UploadView>("/api/v1/files", file),
@@ -106,6 +110,11 @@ export const api = {
   tripEvents: (id: number) => request<ScheduleEvent[]>("GET", `/api/v1/trips/${id}/events`),
   confirmTrip: (id: number) => request<Trip>("POST", `/api/v1/trips/${id}/confirm`),
   deleteTrip: (id: number) => request<void>("DELETE", `/api/v1/trips/${id}`),
+  // 行程分享：拿到 token 拼成页面地址发给别人，游客打开是只读行程；关闭后链接立即失效
+  tripShareStatus: (id: number) => request<{ token: string | null }>("GET", `/api/v1/trips/${id}/share`),
+  openTripShare: (id: number) => request<{ token: string }>("POST", `/api/v1/trips/${id}/share`),
+  closeTripShare: (id: number) => request<void>("DELETE", `/api/v1/trips/${id}/share`),
+  sharedTrip: (token: string) => request<SharedTrip>("GET", `/api/v1/share/${token}`),
   updateTripInfo: (id: number, body: { title: string; people: number | null; budget: string | null; budgetCurrency: string; origin?: string }) =>
     request<Trip>("PUT", `/api/v1/trips/${id}/info`, body),
   tripBookings: (id: number) => request<TripBooking[]>("GET", `/api/v1/trips/${id}/bookings`),

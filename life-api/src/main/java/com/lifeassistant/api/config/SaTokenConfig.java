@@ -24,6 +24,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
                             "/api/v1/auth/register", "/api/v1/auth/password/reset", "/api/v1/legal/contact", "/api/v1/calendar/feed/**", "/api/v1/maps/static",
                             "/api/v1/maps/amap/**",
                             "/api/v1/trips/*/pdf",
+                            // 行程分享链接：游客不登录就能看，令牌本身就是凭证，内容在 TripShareService 里脱敏
+                            "/api/v1/share/**",
                             // 支付宝异步通知、付款后回跳的结果页和结果查询：支付宝和浏览器回跳都不带登录态，接口里靠验签校验
                             "/api/v1/pay/alipay/notify", "/api/v1/pay/alipay/return", "/api/v1/pay/alipay/return/status")
                     .check(r -> StpUtil.checkLogin());

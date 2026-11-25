@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import com.lifeassistant.skill.travel.trip.TripService;
+import com.lifeassistant.skill.travel.trip.TripShareService;
 import com.lifeassistant.skill.travel.trip.TripVersion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -49,6 +50,7 @@ public class TripController {
     private final MediaAuth mediaAuth;
     private final TransportSwitch transportSwitch;
     private final CompareCharge compareCharge;
+    private final TripShareService tripShareService;
 
     /** 换掉或删掉某项时的请求：换成的地点（删掉时不用）和原因（VISITED 去过了、DISLIKE 不感兴趣，可空）。 */
     public record ItemChange(TripEditor.PlacePick place, TripEditor.Reason reason) {
@@ -56,6 +58,10 @@ public class TripController {
 
     /** 调整某天顺序：这一天全部项的 id，按新顺序。 */
     public record Order(List<String> ids) {
+    }
+
+    /** 分享令牌；前端拼成“页面地址#/pages/share/share?token=xx”发给别人。 */
+    public record ShareLink(String token) {
     }
 
     /** GET /api/v1/trips：按更新时间倒序列出自己的行程。 */
@@ -87,6 +93,25 @@ public class TripController {
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable long id) {
         tripService.delete(authFacade.current(), id);
+        return ApiResponse.ok();
+    }
+
+    /** GET /api/v1/trips/{id}/share：查分享状态，没开过分享 token 是 null。 */
+    @GetMapping("/{id}/share")
+    public ApiResponse<ShareLink> shareStatus(@PathVariable long id) {
+        return ApiResponse.ok(new ShareLink(tripShareService.currentToken(authFacade.current(), id)));
+    }
+
+    /** POST /api/v1/trips/{id}/share：开启分享（已经有链接就沿用），返回令牌。 */
+    @PostMapping("/{id}/share")
+    public ApiResponse<ShareLink> openShare(@PathVariable long id) {
+        return ApiResponse.ok(new ShareLink(tripShareService.open(authFacade.current(), id)));
+    }
+
+    /** DELETE /api/v1/trips/{id}/share：关闭分享，链接立即失效。 */
+    @DeleteMapping("/{id}/share")
+    public ApiResponse<Void> closeShare(@PathVariable long id) {
+        tripShareService.close(authFacade.current(), id);
         return ApiResponse.ok();
     }
 

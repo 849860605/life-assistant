@@ -973,6 +973,24 @@ public class TripEditor {
         return new LocalTime[]{begin, end};
     }
 
+    /** 新疆、西藏这些西边的地方（经度 100° 以西）比东部晚一两个小时天亮，早餐不排 7 点多。 */
+    static final double LATE_SUNRISE_LNG = 100;
+    static final LocalTime LATE_BREAKFAST = LocalTime.of(8, 30);
+
+    /** 这一天在不在西边：看前一晚住处，没有就看当天第一个有坐标的地方。 */
+    static boolean lateSunrise(List<Itinerary.Item> items, List<Itinerary.Stay> stays, String date) {
+        Itinerary.Stay stay = TripGeo.stayFor(stays, date, "08:00");
+        Double lng = stay != null && stay.located() ? stay.lng()
+                : items.stream().filter(Itinerary.Item::located).map(Itinerary.Item::lng).findFirst().orElse(null);
+        return lng != null && lng < LATE_SUNRISE_LNG;
+    }
+
+    /** 早餐空档从 8:30 开始；剩下不到 45 分钟就不补。 */
+    static LocalTime[] lateBreakfast(LocalTime[] gap) {
+        LocalTime from = gap[0].isBefore(LATE_BREAKFAST) ? LATE_BREAKFAST : gap[0];
+        return from.plusMinutes(45).isAfter(gap[1]) ? null : new LocalTime[]{from, gap[1]};
+    }
+
     /** 新的一项吃饭安排，id 接着当天已有的编号往下排。 */
     private static Itinerary.Item mealItem(List<Itinerary.Item> items, int dayIndex, Meal meal, LocalTime[] time,
                                            PlacePick place) {
@@ -1013,8 +1031,12 @@ public class TripEditor {
                 boolean sleptHere = itinerary.stays() != null && itinerary.stays().stream()
                         .anyMatch(st -> st.covers(day.date()) && !day.date().equals(st.checkIn()));
                 boolean changed = false;
+                boolean lateSunrise = lateSunrise(items, itinerary.stays(), day.date());
                 for (Meal meal : Meal.values()) {
                     LocalTime[] gap = items.size() >= MAX_ITEMS_PER_DAY ? null : mealGap(items, meal, sleptHere);
+                    if (gap != null && meal == Meal.BREAKFAST && lateSunrise) {
+                        gap = lateBreakfast(gap);
+                    }
                     if (gap == null) {
                         continue;
                     }

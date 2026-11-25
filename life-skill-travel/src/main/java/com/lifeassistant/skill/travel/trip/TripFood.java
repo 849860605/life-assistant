@@ -37,6 +37,15 @@ public class TripFood {
 
     /** 店名、分类、标签里有这些字的当成辣口，"不吃辣"时排除（只能粗筛，不保证菜品不辣） */
     private static final Pattern SPICY = Pattern.compile("辣|川菜|湘菜|火锅|串串|冒菜|重庆|烤鱼|酸菜鱼|小龙虾|麻辣|钵钵|贵州|蜀");
+    /** 全国连锁快餐、茶饮和到处都有的连锁店：自动补餐不选，推荐时往后排，免得行程千篇一律 */
+    private static final Pattern CHAIN = Pattern.compile("华莱士|肯德基|KFC|麦当劳|德克士|汉堡王|必胜客|赛百味|塔斯汀|正新鸡排|"
+            + "蜜雪冰城|瑞幸|星巴克|库迪|沙县|黄焖鸡|杨国福|张亮麻辣烫|老乡鸡|真功夫|永和大王|东来顺|海底捞|西贝|外婆家|"
+            + "太二|喜茶|奈雪|古茗|茶百道|袁记|和府捞面|味千|吉野家|萨莉亚|呷哺|乡村基|大米先生|老娘舅|巴奴|小菜园|费大厨|"
+            + "庆丰包子|南城香|紫光园|绝味|周黑鸭|书亦|CoCo|一点点|华天");
+    /** 店名里带这些外地地名或外国菜，说明是外地口味（在当地也能吃，但不是来这里该吃的），除非就在那个地方 */
+    private static final Pattern ELSEWHERE = Pattern.compile("北京|天津|上海|重庆|杭州|苏州|无锡|南京|扬州|潼关|西安|陕西|兰州|"
+            + "成都|四川|湖南|长沙|广东|广州|潮汕|顺德|东北|山东|武汉|柳州|桂林|云南|贵州|福建|厦门|台湾|香港|港式|"
+            + "日式|日本|韩式|韩国|泰式|意式|西餐|披萨|汉堡|炸鸡");
     /** "本地特色"额外搜的关键字 */
     private static final List<String> LOCAL_WORDS = List.of("老字号", "特色小吃");
     private static final int MAX_RESULTS = 20;
@@ -124,13 +133,20 @@ public class TripFood {
     TripEditor.PlacePick best(UserCtx ctx, TripService.TripDetail detail, Itinerary itinerary, int dayIndex,
                               TripEditor.Meal meal) {
         boolean breakfast = meal == TripEditor.Meal.BREAKFAST;
+        // 这一顿前后都没有坐标（比如刚到、住处没定位上）就不补：没有参照点只能在整个省里乱找
+        Neighbors around = neighbors(day(itinerary, dayIndex), itinerary.stays(), meal);
+        if (around.prev() == null && around.next() == null) {
+            return null;
+        }
+        String destination = detail.trip().getDestination();
         try {
             FoodResult result = find(ctx, detail, itinerary, dayIndex,
                     new FoodQuery(null, meal, breakfast ? "早餐" : null, null, null, false, !breakfast), false, null);
-            if (result.places().isEmpty()) {
+            AmapPlaceService.Place p = result.places().stream().map(Candidate::place)
+                    .filter(x -> !generic(x, destination)).findFirst().orElse(null);
+            if (p == null) {
                 return null;
             }
-            AmapPlaceService.Place p = result.places().get(0).place();
             return new TripEditor.PlacePick(p.name(), p.id(), p.address(), p.lng(), p.lat(), p.photo(), p.rating(),
                     p.cost(), "FOOD", "顺路推荐，不合适可以点换");
         } catch (RuntimeException e) {
@@ -214,7 +230,7 @@ public class TripFood {
                 .filter(e -> query.maxCost() == null || e.getValue().cost() == null || e.getValue().cost() <= query.maxCost())
                 .filter(e -> !query.noSpicy() || !spicy(e.getValue()))
                 .map(e -> new Candidate(e.getValue(), detour(around, e.getValue()), null, null, localIds.contains(e.getKey()), null))
-                .sorted(Comparator.comparingDouble(TripFood::score).reversed())
+                .sorted(Comparator.comparingDouble((Candidate c) -> score(c, city)).reversed())
                 .limit(MAX_RESULTS)
                 .toList();
         List<Candidate> out = new ArrayList<>();
@@ -255,13 +271,27 @@ public class TripFood {
         LocalTime at = current != null ? time(current.start()) : meal.from.plusMinutes(60);
         Itinerary.Item prev = null;
         Itinerary.Item next = null;
+        boolean beyond = false;
         for (Itinerary.Item i : day.items()) {
-            if (i == current || !i.located() || i.start() == null) {
+            if (i == current || i.start() == null) {
                 continue;
             }
-            if (time(i.start()).isBefore(at)) {
+            boolean before = time(i.start()).isBefore(at);
+            // 中间隔着飞机、火车：那一头已经是另一个城市了，不能拿来当参照
+            if (TripGeo.longTrip(i)) {
+                if (before) {
+                    prev = null;
+                } else {
+                    beyond = true;
+                }
+                continue;
+            }
+            if (!i.located()) {
+                continue;
+            }
+            if (before) {
                 prev = i;
-            } else if (next == null) {
+            } else if (next == null && !beyond) {
                 next = i;
             }
         }
@@ -290,10 +320,26 @@ public class TripFood {
         return round1(Math.max(0, via - direct));
     }
 
-    /** 排序分：高德评分为主（没评分按 3.5），每绕路 1 公里扣 0.4 分，本地特色加 0.3 分。 */
-    private static double score(Candidate c) {
+    /** 排序分：高德评分为主（没评分按 3.5），每绕路 1 公里扣 0.4 分，本地特色加 0.3 分，连锁店和外地口味扣 1 分。 */
+    static double score(Candidate c, String destination) {
         double rating = c.place().rating() == null ? 3.5 : c.place().rating();
-        return rating - (c.detourKm() == null ? 0 : c.detourKm() * 0.4) + (c.local() ? 0.3 : 0);
+        return rating - (c.detourKm() == null ? 0 : c.detourKm() * 0.4) + (c.local() ? 0.3 : 0)
+                - (generic(c.place(), destination) ? 1 : 0);
+    }
+
+    /** 连锁店，或者店名带着外地地名、外国菜（目的地自己的除外）：哪里都吃得到，不是来这里该吃的。 */
+    static boolean generic(AmapPlaceService.Place p, String destination) {
+        String name = p.name() == null ? "" : p.name();
+        if (CHAIN.matcher(name).find()) {
+            return true;
+        }
+        var m = ELSEWHERE.matcher(name);
+        while (m.find()) {
+            if (destination == null || !destination.contains(m.group())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean spicy(AmapPlaceService.Place p) {

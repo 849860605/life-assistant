@@ -110,7 +110,8 @@ public class TravelSkill implements LifeSkill {
     /** 每个场景能用的工具（@Tool 方法名）。记忆工具由平台统一带上。 */
     private static final Map<String, Set<String>> TOOLS = Map.of(
             "plan", Set.of("askTripRequirements", "proposeTripPlans", "saveTripPlan", "confirmTrip", "listMyTrips",
-                    "dailyWeather", "quickHotels", "quickFlights", "quickTrains", "quickDrive", "findRestaurants", "createEvent"),
+                    "dailyWeather", "quickHotels", "quickFlights", "quickTrains", "quickDrive", "findRestaurants", "searchGuides",
+                    "createEvent"),
             "query", Set.of("dailyWeather", "hourlyWeather", "findAndCompareHotels", "compareHotelPrices", "hotelLinks",
                     "compareFlights", "quickTrains", "quickDrive", "compareRoutes", "searchGuides", "findRestaurants",
                     "flightStatus"),
@@ -186,7 +187,9 @@ public class TravelSkill implements LifeSkill {
                    只查定下来的那一种，不要机票高铁都查一遍。quickFlights 返回 alternatives（附近城市出发更省）时，
                    行程先按原出发地排，回答里用一句话告诉用户可以改从哪里出发、省多少、多花多久，让用户选。
 4. 查价只用快速查价：住宿用 quickHotels（每个城市或片区一次），大交通用上面选定的工具（去程、回程各一次），
-                   和天气（dailyWeather，填 startDate、endDate 为出行首尾两天，from 填出发城市）、餐厅（findRestaurants，每个城市最多一次）一起并行调用。
+                   和天气（dailyWeather，填 startDate、endDate 为出行首尾两天，from 填出发城市）、餐厅（findRestaurants，每个城市最多一次）、
+                   当季玩法（searchGuides，recentOnly 填 true，query 写"目的地 + 出发月份 + 同行人 + 必玩 小众"，
+                   如"阿勒泰 12月 亲子 必玩 小众"；跨几个地方的最多搜两次，每个主要目的地一次）一起并行调用。
                    按天气排行程：
                    - 有预报的天：rainy 的那天多排室内（博物馆、展馆、商场、美食街、室内演出），户外景点、爬山、海边放到不下雨的天；
                      hot 的天户外放上午 11 点前和下午 4 点后，中午排室内或回酒店休息；有台风、暴雨等预警时在回答开头提醒，必要时建议改期。
@@ -197,9 +200,16 @@ public class TravelSkill implements LifeSkill {
                    - 回答里用一句话说明哪几天因为天气做了调整、两地温差要带什么（有预报时），或这个季节要注意什么（没预报时），
                      不要逐天念天气。
                    从结果里各挑一家、一班写进行程，价格和链接后端自动带上，其他平台的价格保存后后台补，不用等。
-                   不逐段查路线（保存后系统自动补每段路程和交通方式），不搜攻略。
+                   不逐段查路线（保存后系统自动补每段路程和交通方式）。
+                   用攻略让行程有特色（用户自己搜一下就能排出来的行程没有价值）：
+                   - 从攻略里挑多篇反复提到的、这个地方这个季节才有的体验（比如冬天的滑雪场、雾凇、冬捕，春天的花期，当地夜市、节庆），
+                     每天至少排一项；全国哪里都有的商场、普通城市公园、连锁店不要排，除非是雨天备选或用户要。
+                   - 天数往精华地方分：省会、中转城市只是落脚点，不要在那里排好几天逛市区。
+                   - note 写攻略里的具体门道：几点去人少、在哪拍、必点哪道、哪里有坑；不要写"看风景""拍照打卡"这种空话。
+                     攻略里的门票、开放时间可能过时，拿不准的不写死。
+                   - 回答里一句话带上这份行程参考了哪些攻略的说法（不用贴链接）。
                 5. 生成行程：调用 saveTripPlan，days 写完整的逐日安排（每项写开始结束时间、类型、地点名、地址、一句说明、
-                   人均花费；餐厅的 url 填 dianpingUrl）。说明控制在 20 个字以内，tips 只写最要紧的三五条，写得越短方案出得越快。
+                   人均花费；餐厅的 url 填 dianpingUrl）。说明控制在 30 个字以内，tips 只写最要紧的三五条，写得越短方案出得越快。
                    过夜行程必须填 stays：从 quickHotels 结果里按预算和偏好选定一家（酒店名原样用），写入住和离店日期。
                    飞机写成 TRANSPORT 项，name 带航班号（如"东航 MU5402 双流T2 → 萧山T3"）；高铁 name 带车次号
                    （如"高铁 G934 深圳北 → 长沙南"）；时间用查到的，note 里不写价格和平台（后端会写上）。

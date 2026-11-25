@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -29,10 +30,14 @@ public class HomeController {
     public record AddressBody(String address) {
     }
 
-    /** GET /api/v1/home/today?city=深圳：今日安排；city 是页面当前城市，用来找日程地点的坐标。 */
+    /**
+     * GET /api/v1/home/today?city=深圳&date=2026-11-14：某天的安排（date 不传是今天）；
+     * city 是页面当前城市，用来找日程地点的坐标。
+     */
     @GetMapping("/today")
-    public ApiResponse<TodayAgenda.Agenda> today(@RequestParam(required = false) String city) {
-        return ApiResponse.ok(todayAgenda.today(authFacade.current(), city));
+    public ApiResponse<TodayAgenda.Agenda> today(@RequestParam(required = false) String city,
+                                                 @RequestParam(required = false) LocalDate date) {
+        return ApiResponse.ok(todayAgenda.day(authFacade.current(), city, date));
     }
 
     /** GET /api/v1/home/address：家庭地址，没设时为空。 */

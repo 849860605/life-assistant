@@ -126,6 +126,7 @@
     </view>
 
     <view class="footer">星络 · 你的 AI 旅行管家</view>
+    <IcpFooter />
   </view>
 </template>
 
@@ -137,6 +138,7 @@ import { ApiError, BACK_KEY, setToken } from "../../api/http";
 import { clearMediaTicket } from "../../utils/media";
 import Icon from "../../components/Icon.vue";
 import BrandMark from "../../components/BrandMark.vue";
+import IcpFooter from "../../components/IcpFooter.vue";
 import { looksLikeEmail, passwordProblem } from "../../utils/password";
 
 /** 三种状态各自的标题和副标题 */

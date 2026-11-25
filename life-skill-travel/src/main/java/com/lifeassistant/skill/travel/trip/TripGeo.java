@@ -50,17 +50,23 @@ public class TripGeo {
         for (Itinerary.Item item : day.items()) {
             items.add(locate(item, city, day.date(), stays));
         }
-        items = dropOutliers(day.items(), items, city);
+        items = dropOutliers(day.items(), items, city, day.date(), stays);
         return new Itinerary.Day(day.date(), day.theme(), items, legs(items, cityCode(city, items)));
     }
 
     /** 新找到的地点离当天其他地点的中位位置超过这么远，多半是同名的别处（比如别的区县的"龙井村"） */
     private static final double OUTLIER_KM = 50;
+    /** 当天别的地点不够算中位位置时，和当晚住处比：一日游再远也很少超过这么远 */
+    private static final double FROM_STAY_KM = 300;
+    /** 相邻两项中间隔着飞机、火车时不画路程（实际是坐过去的）；没隔着但远过这个距离，一天开不到，多半是定位错了 */
+    private static final double MAX_LEG_KM = 1000;
 
     /**
-     * 检查这次新补上坐标的项：离当天其他地点太远的，用地址再找一次；还是太远就不要这个坐标，免得地图和路程算错。
+     * 检查这次新补上坐标的项：离当天其他地点太远的（当天别的地点不够时和当晚住处比），用地址再找一次；
+     * 还是太远就不要这个坐标，免得地图和路程算错。
      */
-    private List<Itinerary.Item> dropOutliers(List<Itinerary.Item> before, List<Itinerary.Item> after, String city) {
+    private List<Itinerary.Item> dropOutliers(List<Itinerary.Item> before, List<Itinerary.Item> after, String city,
+                                              String date, List<Itinerary.Stay> stays) {
         List<Itinerary.Item> out = new ArrayList<>(after);
         for (int i = 0; i < out.size(); i++) {
             Itinerary.Item item = out.get(i);
@@ -70,16 +76,23 @@ public class TripGeo {
             List<Itinerary.Item> others = new ArrayList<>(out);
             others.remove(i);
             double[] center = median(others);
-            if (center == null || distanceKm(center[1], center[0], item.lat(), item.lng()) <= OUTLIER_KM) {
+            double limit = OUTLIER_KM;
+            if (center == null) {
+                Itinerary.Stay stay = stayFor(stays, date, item.start());
+                center = stay != null && stay.located() ? new double[]{stay.lng(), stay.lat()} : null;
+                limit = FROM_STAY_KM;
+            }
+            if (center == null || distanceKm(center[1], center[0], item.lat(), item.lng()) <= limit) {
                 continue;
             }
+            double[] c = center;
+            double max = limit;
             Itinerary.Item original = before.get(i);
             AmapPlaceService.Place retry = null;
             if (original.address() != null && !original.address().isBlank()) {
                 try {
                     retry = places.search(original.address().replaceAll("[(（].*?[)）]", ""), city, null, 1).stream()
-                            .filter(p -> p.lng() != null
-                                    && distanceKm(center[1], center[0], p.lat(), p.lng()) <= OUTLIER_KM)
+                            .filter(p -> p.lng() != null && distanceKm(c[1], c[0], p.lat(), p.lng()) <= max)
                             .findFirst().orElse(null);
                 } catch (RuntimeException e) {
                     log.warn("按地址重找 {} 失败：{}", original.name(), e.getMessage());
@@ -163,15 +176,28 @@ public class TripGeo {
                 .findFirst().orElse(covering.get(0));
     }
 
-    /** 相邻两项（都有坐标）之间的路程；中间隔着没坐标的项就跳过它，接着连下一项。 */
+    /**
+     * 相邻两项（都有坐标）之间的路程；中间隔着没坐标的项就跳过它，接着连下一项。
+     * 中间隔着飞机、火车的不算（坐过去的）；远得一天开不到的也不算（多半定位错了）。
+     */
     private List<Itinerary.Leg> legs(List<Itinerary.Item> items, String cityCode) {
         List<Itinerary.Leg> legs = new ArrayList<>();
         Itinerary.Item prev = null;
+        boolean rode = false;
         for (Itinerary.Item item : items) {
+            if (longTrip(item)) {
+                rode = true;
+            }
             if (!item.located()) {
                 continue;
             }
-            if (prev != null) {
+            boolean skip = prev == null || rode
+                    || distanceKm(prev.lat(), prev.lng(), item.lat(), item.lng()) > MAX_LEG_KM;
+            if (skip && prev != null && !rode) {
+                log.warn("{} → {} 远得一天到不了，可能定位错了，不算这段路程", prev.name(), item.name());
+            }
+            rode = false;
+            if (!skip) {
                 Itinerary.Leg leg = leg(prev, item, cityCode);
                 if (leg != null) {
                     legs.add(leg);
@@ -238,6 +264,14 @@ public class TripGeo {
         int minutes = Math.max(1, drive.minutes());
         return new Itinerary.Leg(a.id(), b.id(), Itinerary.DRIVE, minutes, drive.km(), drive.taxi(), minutes, drive.km(),
                 transit).choose(Itinerary.TRANSIT);
+    }
+
+    /** 坐飞机、火车这类长途交通 */
+    private static final java.util.regex.Pattern LONG_TRIP =
+            java.util.regex.Pattern.compile("航班|飞机|机场|高铁|动车|火车|✈|\\b[A-Z0-9]{2}\\d{3,4}\\b|\\b[GDCKTZ]\\d{1,4}\\b");
+
+    static boolean longTrip(Itinerary.Item item) {
+        return "TRANSPORT".equals(item.type()) && item.name() != null && LONG_TRIP.matcher(item.name()).find();
     }
 
     /** 球面距离（公里）。 */

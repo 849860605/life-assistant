@@ -5,6 +5,7 @@ import com.lifeassistant.common.error.BizException;
 import com.lifeassistant.common.error.ErrorCode;
 import com.lifeassistant.core.memory.MemoryItem;
 import com.lifeassistant.core.memory.MemoryService;
+import com.lifeassistant.core.notify.AppLinks;
 import com.lifeassistant.core.notify.Notice;
 import com.lifeassistant.core.notify.NotificationService;
 import com.lifeassistant.core.user.UserService;
@@ -107,7 +108,8 @@ public class BriefService {
     /** 推送到用户的渠道；没有内容也推一句，免得用户以为坏了。 */
     public Brief push(long userId) {
         Brief brief = build(userId);
-        notificationService.send(userId, new Notice(brief.title(), body(brief), "每日简报", null, "active"), null);
+        notificationService.send(userId, new Notice(brief.title(), body(brief), "每日简报",
+                AppLinks.schedule(null, null), "active"), null);
         return brief;
     }
 

@@ -23,10 +23,10 @@
       <!-- 新对话就是首页（电脑和手机都是）：标题、提醒、输入框、三个起步入口；发出第一句后原地变成对话，输入框固定在底部 -->
       <view v-if="hero" class="hero-head">
         <view class="eyebrow">
-          <BrandMark :size="18" /><text>星络 · 旅行规划与日常安排</text>
+          <BrandMark :size="18" /><text>星络 · 日常安排与出行</text>
         </view>
-        <text class="hero-title">你的 AI 旅行与日程助手</text>
-        <text class="hero-sub">告诉我目的地和预算，帮你规划路线、比较机票酒店，把安排保存下来。</text>
+        <text class="hero-title">今天的事，我帮你排得走得通</text>
+        <text class="hero-sub">说一句要做什么、在哪，我算好路上时间；有变化帮你重排。出门旅行也交给我。</text>
         <!-- 当前城市的今天天气：手机上这一行兼作换城市的入口，电脑上城市在顶部导航里换，点开直接看天气页 -->
         <view v-if="weather || !wide" class="hero-weather" :class="{ tap: !wide }" @click="tapWeather">
           <template v-if="!wide">
@@ -141,7 +141,7 @@
           <text class="topic-text">{{ topicText }}</text>
           <view class="topic-x" title="换个话题" @click="clearTopic"><Icon name="close" :size="11" color="var(--muted)" /></view>
         </view>
-        <view class="composer-box">
+        <view class="composer-box" :class="{ talk }">
           <view v-if="pending.length" class="att-list">
             <view v-for="(a, i) in pending" :key="a.key" class="att" :class="a.state">
               <Icon :name="fileIcon(a.name)" :size="14" color="var(--muted)" />
@@ -152,27 +152,40 @@
               <view class="att-x" @click="pending.splice(i, 1)"><Icon name="close" :size="12" color="var(--muted)" /></view>
             </view>
           </view>
-          <textarea
-            id="chat-input"
-            v-model="input"
-            class="composer-input"
-            :auto-height="true"
-            :maxlength="4000"
-            :show-confirm-bar="false"
-            confirm-type="send"
-            :placeholder="hero ? `从${city}出发，周末玩两天，预算1500元，帮我安排一下…` : sending ? '可以随时补充，星络下一步就会看到' : '你可以继续补充需求，例如：更换航班、增加景点…'"
-            @confirm="sendInput"
-          />
-          <view class="composer-tools">
-            <view class="tool" @click="pickFiles"><Icon name="plus" :size="14" color="var(--muted)" /><text>上传文件</text></view>
-            <template v-if="hero">
-              <view class="tool" @click="goPage('/pages/search/flight')"><Icon name="depart" :size="14" color="var(--muted)" /><text>{{ wide ? "机票比价" : "机票" }}</text></view>
-              <view class="tool" @click="goPage('/pages/search/hotel')"><Icon name="bed" :size="14" color="var(--muted)" /><text>{{ wide ? "酒店比价" : "酒店" }}</text></view>
-            </template>
-            <VoiceButton @text="addVoice" />
-            <view v-if="sending && !input.trim()" class="send stop-btn" title="停止" @click="stop"><Icon name="stop" :size="14" color="#fff" fill /></view>
-            <view v-else class="send" :class="{ off: !canSend }" @click="sendInput"><Icon name="send" :size="18" color="#fff" /></view>
+          <!-- 手机默认按住说话：左边换键盘，右边拍照、加文件 -->
+          <view v-if="talk" class="voice-row">
+            <view class="vr-btn" role="button" aria-label="打字输入" @click="useKeyboard"><Icon name="keyboard" :size="24" color="var(--ink)" /></view>
+            <HoldToTalk @text="sendVoice" />
+            <view v-if="sending" class="vr-btn stop" role="button" aria-label="停止" @click="stop"><Icon name="stop" :size="14" color="#fff" fill /></view>
+            <view class="vr-btn" role="button" aria-label="拍照" @click="takePhoto"><Icon name="camera" :size="24" color="var(--ink)" /></view>
+            <view class="vr-btn" role="button" aria-label="上传文件" @click="pickFiles"><Icon name="add" :size="24" color="var(--ink)" /></view>
           </view>
+          <template v-else>
+            <textarea
+              id="chat-input"
+              v-model="input"
+              class="composer-input"
+              :focus="inputFocus"
+              :auto-height="true"
+              :maxlength="4000"
+              :show-confirm-bar="false"
+              confirm-type="send"
+              :placeholder="hero ? '明天下午三点去华西医院拿报告，或者：周末从' + city + '出发玩两天…' : sending ? '可以随时补充，星络下一步就会看到' : '你可以继续补充需求，例如：更换航班、增加景点…'"
+              @confirm="sendInput"
+              @blur="inputFocus = false"
+            />
+            <view class="composer-tools">
+              <view class="tool" @click="pickFiles"><Icon name="plus" :size="14" color="var(--muted)" /><text>上传文件</text></view>
+              <template v-if="hero">
+                <view class="tool" @click="goPage('/pages/search/flight')"><Icon name="depart" :size="14" color="var(--muted)" /><text>{{ wide ? "机票比价" : "机票" }}</text></view>
+                <view class="tool" @click="goPage('/pages/search/hotel')"><Icon name="bed" :size="14" color="var(--muted)" /><text>{{ wide ? "酒店比价" : "酒店" }}</text></view>
+              </template>
+              <VoiceButton v-if="wide" @text="addVoice" />
+              <view v-else class="tool-ic" role="button" aria-label="按住说话" title="按住说话" @click="useTalk"><Icon name="mic" :size="18" color="var(--ink)" /></view>
+              <view v-if="sending && !input.trim()" class="send stop-btn" title="停止" @click="stop"><Icon name="stop" :size="14" color="#fff" fill /></view>
+              <view v-else class="send" :class="{ off: !canSend }" @click="sendInput"><Icon name="send" :size="18" color="#fff" /></view>
+            </view>
+          </template>
         </view>
       </view>
 
@@ -218,6 +231,7 @@ import Shell from "../../components/Shell.vue";
 import ConvSidebar from "../../components/ConvSidebar.vue";
 import UserAvatar from "../../components/UserAvatar.vue";
 import VoiceButton from "../../components/VoiceButton.vue";
+import HoldToTalk from "../../components/HoldToTalk.vue";
 import { useWide } from "../../utils/screen";
 import { savePlans } from "../../utils/plans";
 import { currentCity, pickedCity, setCurrentCity } from "../../utils/place";
@@ -269,33 +283,49 @@ const MAX_FILES = 5;
 const canSend = computed(() => !pending.value.some((a) => a.state === "uploading")
   && (!!input.value.trim() || pending.value.some((a) => a.state === "ok")));
 
+/** 还能再带几个文件；满了提示一下返回 0 */
+function fileRoom(): number {
+  const room = MAX_FILES - pending.value.length;
+  if (room <= 0) uni.showToast({ title: `一次最多带 ${MAX_FILES} 个文件`, icon: "none" });
+  return Math.max(room, 0);
+}
+
 /** 选文件并逐个上传识别；失败的留在列表里显示原因，可以删掉。 */
 function pickFiles() {
-  const room = MAX_FILES - pending.value.length;
-  if (room <= 0) {
-    uni.showToast({ title: `一次最多带 ${MAX_FILES} 个文件`, icon: "none" });
-    return;
-  }
+  const room = fileRoom();
+  if (!room) return;
   uni.chooseFile({
     count: room,
     extension: UPLOAD_EXTS,
-    success: (res) => {
-      const files = (Array.isArray(res.tempFiles) ? res.tempFiles : [res.tempFiles]) as any[];
-      for (const f of files.slice(0, room)) {
-        const item = reactive<PendingFile>({ key: ++seq, name: f.name || "文件", state: "uploading" });
-        pending.value.push(item);
-        api.uploadFile({ path: f.path, name: f.name, file: f instanceof File ? f : undefined })
-          .then((view) => {
-            item.view = view;
-            item.state = "ok";
-          })
-          .catch((e) => {
-            item.state = "error";
-            item.error = e instanceof Error ? e.message : String(e);
-          });
-      }
-    },
+    success: (res) => uploadPicked((Array.isArray(res.tempFiles) ? res.tempFiles : [res.tempFiles]) as any[], room),
   });
+}
+
+/** 拍一张照片（手机上直接打开相机），和选的文件一样上传识别 */
+function takePhoto() {
+  const room = fileRoom();
+  if (!room) return;
+  uni.chooseImage({
+    count: 1,
+    sourceType: ["camera"],
+    success: (res) => uploadPicked((Array.isArray(res.tempFiles) ? res.tempFiles : [res.tempFiles]) as any[], room),
+  });
+}
+
+function uploadPicked(files: any[], room: number) {
+  for (const f of files.slice(0, room)) {
+    const item = reactive<PendingFile>({ key: ++seq, name: f.name || "照片.jpg", state: "uploading" });
+    pending.value.push(item);
+    api.uploadFile({ path: f.path, name: f.name || "照片.jpg", file: f instanceof File ? f : undefined })
+      .then((view) => {
+        item.view = view;
+        item.state = "ok";
+      })
+      .catch((e) => {
+        item.state = "error";
+        item.error = e instanceof Error ? e.message : String(e);
+      });
+  }
 }
 
 /** 输入框发送：带上识别好的附件；只发了文件没打字时补一句。 */
@@ -574,6 +604,35 @@ function addVoice(text: string) {
   input.value = input.value.trim() ? `${input.value.trim()} ${text}` : text;
 }
 
+/** 手机输入方式：默认按住说话，切到打字后记住，下次打开还是打字 */
+const TALK_KEY = "chat:input-mode";
+const talkMode = ref(uni.getStorageSync(TALK_KEY) !== "text");
+const talk = computed(() => talkMode.value && !wide.value);
+const inputFocus = ref(false);
+
+function useKeyboard() {
+  talkMode.value = false;
+  uni.setStorageSync(TALK_KEY, "text");
+  // 等输入框渲染出来再弹键盘
+  nextTick(() => (inputFocus.value = true));
+}
+
+function useTalk() {
+  talkMode.value = true;
+  uni.setStorageSync(TALK_KEY, "talk");
+}
+
+/** 按住说完松开：直接发出去（星络在回答时就是补充一句）；文件还在识别发不了时切回打字，让用户看到这段字 */
+function sendVoice(text: string) {
+  addVoice(text);
+  if (sending.value || canSend.value) {
+    sendInput();
+  } else {
+    useKeyboard();
+    uni.showToast({ title: "文件还在识别，识别完再发", icon: "none" });
+  }
+}
+
 /** 把一句话放进输入框，补充完再发 */
 function prefill(text: string) {
   input.value = text;
@@ -589,8 +648,10 @@ const weather = ref<WeatherToday | null>(null);
 /** 首页天气的下次查询时间：成功半小时一次（和后端缓存一致），失败 5 分钟后再试，不重复占查询额度 */
 let weatherNext = 0;
 
-/** 最近一条还没到时间的日程（全天的当天也算），首页上显示一行 */
+/** 最近一条还没到时间的日程（全天的当天也算），首页上显示一行；今天算出了几点出门的，直接说几点出门 */
 const nextEvent = computed(() => {
+  const go = agenda.value?.entries.find((x) => !x.past && x.time !== "全天" && x.leaveAt);
+  if (go) return { title: go.title, location: go.place, when: `今天 ${go.leaveAt} 出门` };
   const now = Date.now();
   const today = ymd(new Date());
   const e = events.value
@@ -641,9 +702,9 @@ function goTab(url: string) {
 }
 
 const STARTS = [
+  { title: "加一件事", desc: "说时间和地点，我算几点出门", icon: "clock", go: () => prefill("明天下午三点去") },
   { title: "周末不知道去哪", desc: "按出发地和预算推荐去处", icon: "compass", go: () => prefill(`从${city}出发，周末玩两天，预算1500元，推荐几个地方`) },
   { title: "已有目的地，帮我规划", desc: "路线、交通、住宿一次排好", icon: "route", go: () => prefill(`从${city}出发去`) },
-  { title: "已有行程，帮我调整", desc: "改日期、换景点、调整节奏", icon: "refresh", go: () => uni.reLaunch({ url: "/pages/schedule/schedule?tab=trips" }) },
 ];
 
 function goPage(url: string) {
@@ -1101,6 +1162,12 @@ function openMember() {
 .composer-tools .send { margin-left: auto; flex-shrink: 0; }
 @media (max-width: 1023px) { .composer-tools { gap: 6px; } .tool { padding: 4px 6px; } }
 .composer-tools .model ~ .send { margin-left: 0; }
+.tool-ic { width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+/* 手机按住说话那一行 */
+.composer-box.talk { padding: 4px 6px; border-radius: 16px; }
+.voice-row { display: flex; align-items: center; gap: 4px; }
+.vr-btn { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+.vr-btn.stop { width: 32px; height: 32px; background: var(--danger); }
 .send { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .send.off { opacity: 0.45; cursor: default; }
 .stop-btn { background: var(--danger); }
