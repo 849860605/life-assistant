@@ -1,5 +1,6 @@
 package com.lifeassistant.skill.travel.hotel;
 
+import lombok.extern.slf4j.Slf4j;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lifeassistant.core.audit.CallRecorder;
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 多平台比价：同时向携程、美团、飞猪等已配置的平台查价。
  * findAndCompareHotels 在一个工具里完成"RollingGo 找候选 + 按网上口碑重排 + 各平台并行查价"，比模型分两轮调用少一次往返。
  */
+@Slf4j
 @Component
 public class HotelPriceTools {
 
@@ -368,6 +370,7 @@ public class HotelPriceTools {
                                          CardHub.Tracker progress) {
         List<HotelPriceSource> active = sources.stream().filter(HotelPriceSource::available).toList();
         List<Map<String, Object>> results = new ArrayList<>();
+        Map<String, List<String>> tels = new LinkedHashMap<>();
         AtomicInteger done = new AtomicInteger();
         String prefix = hotels.size() + " 家酒店在 " + active.size() + " 个平台比价 ";
         String total = "/" + hotels.size() * active.size();
@@ -387,6 +390,11 @@ public class HotelPriceTools {
                 }
                 futures.put(hotel, list);
             }
+            // 电话只放卡片上（高德按名字找，和比价同时查），不给模型，免得回答里念一串号码
+            Map<String, Future<List<String>>> telFutures = new LinkedHashMap<>();
+            for (String hotel : hotels) {
+                telFutures.put(hotel, executor.submit(() -> telsOf(hotel, city)));
+            }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DEADLINE_SECONDS);
             int index = 0;
             for (Map.Entry<String, List<Future<HotelPriceSource.Quote>>> entry : futures.entrySet()) {
@@ -405,6 +413,13 @@ public class HotelPriceTools {
                 results.add(result);
                 index++;
             }
+            telFutures.forEach((hotel, future) -> {
+                try {
+                    tels.put(hotel, future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
+                } catch (Exception e) {
+                    log.debug("{} 的电话没查到：{}", hotel, e.getMessage());
+                }
+            });
             executor.shutdownNow();
         }
         Map<String, Object> response = new LinkedHashMap<>();
@@ -418,6 +433,14 @@ public class HotelPriceTools {
                 String.valueOf(in), String.valueOf(out), queriedAt, entries(results)));
         if (!results.isEmpty()) {
             Map<String, Object> card = new LinkedHashMap<>(response);
+            card.put("results", results.stream().map(r -> {
+                Map<String, Object> row = new LinkedHashMap<>(r);
+                List<String> t = tels.get(String.valueOf(r.get("hotel")));
+                if (t != null && !t.isEmpty()) {
+                    row.put("tels", t);
+                }
+                return row;
+            }).toList());
             card.put("city", city);
             card.put("queriedAt", queriedAt);
             if (cards.emit("hotels", card, summary(results))) {
@@ -425,6 +448,14 @@ public class HotelPriceTools {
             }
         }
         return response;
+    }
+
+    /** 按名字在高德找这家酒店的电话，名字对不上或没配高德时为空。 */
+    private List<String> telsOf(String hotel, String city) {
+        if (!places.available()) {
+            return List.of();
+        }
+        return places.find(hotel, city).map(p -> AmapPlaceService.tels(p.tel())).orElse(List.of());
     }
 
     /** 比价结果转成报价簿的条目。 */

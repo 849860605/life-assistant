@@ -13,6 +13,7 @@
         <view class="amap-links">
           <text class="amap" @click="openUrl(amapUrl(stay))">高德地图</text>
           <text class="amap" @click="openUrl(amapNavUrl(stay))">导航</text>
+          <text v-if="tels.length" class="amap" @click="call(tels)">电话 {{ tels[0] }}<text v-if="tels.length > 1"> 等</text></text>
         </view>
       </view>
       <view class="stay-side">
@@ -72,9 +73,14 @@ import type { Stay, TripDetail } from "../api/types";
 import Icon from "./Icon.vue";
 import { openUrl, queriedAt, shortDate } from "../utils/format";
 import { amapNavUrl, amapUrl } from "../utils/place";
+import { call, loadContacts, telsOf } from "../utils/contacts";
 
 /** 行程里的一段住宿：酒店照片评分、各平台每晚价格和预订链接；可以从比价候选里换一家，或重新比价。 */
 const props = defineProps<{ stay: Stay; tripId: number; editable: boolean; booked?: boolean; checking?: boolean }>();
+
+/** 酒店电话（高德），卡片按住宿 id 重建，打开时查一次就行 */
+const tels = computed(() => telsOf(props.stay.poiId));
+loadContacts([props.stay.poiId]);
 const emit = defineEmits<{ (e: "saved", detail: TripDetail, note: string): void; (e: "updated", detail: TripDetail): void }>();
 
 const broken = ref(false);
@@ -170,8 +176,8 @@ async function requote() {
 .price { font-size: 18px; font-weight: 800; color: var(--price); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
-.amap-links { display: flex; gap: 12px; margin-top: 2px; }
-.amap { font-size: 12px; color: var(--accent); cursor: pointer; }
+.amap-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
+.amap { flex-shrink: 0; white-space: nowrap; font-size: 12px; color: var(--accent); cursor: pointer; }
 .quotes { display: flex; flex-wrap: wrap; gap: 6px; }
 .quote {
   display: flex;

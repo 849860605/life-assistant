@@ -16,11 +16,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 地点和地图接口（高德）：首页的热门景点和美食、美食页、行程地图图片。
+ * 地点和地图接口（高德）：首页的热门景点和美食、美食页、行程里的电话、行程地图图片。
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -74,6 +77,30 @@ public class PlaceController {
         return ApiResponse.ok(found.stream()
                 .sorted(Comparator.comparing(AmapPlaceService.Place::rating, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList());
+    }
+
+    /** 一次最多查这么多个地点的电话（一天的安排加住宿够用了） */
+    private static final int MAX_CONTACTS = 30;
+
+    /**
+     * GET /api/v1/places/contacts?ids=B0FFHUZDVF,B038A0LO44：按高德 id 查电话，行程里每一项都存了 id。
+     * 返回 id → 号码列表，没有电话的不在结果里；id 格式不对的直接忽略。
+     */
+    @GetMapping("/places/contacts")
+    public ApiResponse<Map<String, List<String>>> contacts(@RequestParam String ids) {
+        List<String> wanted = Arrays.stream(ids.split(",")).map(String::trim)
+                .filter(id -> id.matches("[A-Za-z0-9]{6,24}")).distinct().limit(MAX_CONTACTS).toList();
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        if (wanted.isEmpty() || !places.available()) {
+            return ApiResponse.ok(out);
+        }
+        places.details(wanted).forEach((id, p) -> {
+            List<String> tels = AmapPlaceService.tels(p.tel());
+            if (!tels.isEmpty()) {
+                out.put(id, tels);
+            }
+        });
+        return ApiResponse.ok(out);
     }
 
     /**

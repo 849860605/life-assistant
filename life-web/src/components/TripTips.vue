@@ -31,16 +31,18 @@ import MarkdownView from "./MarkdownView.vue";
 const props = defineProps<{ text: string }>();
 const open = ref(false);
 
-type Kind = "go" | "book" | "wear" | "safe" | "other";
-const ICON: Record<Kind, string> = { go: "plane", book: "ticket", wear: "weather", safe: "shield", other: "flag" };
-const ORDER: Kind[] = ["go", "book", "wear", "safe", "other"];
+type Kind = "go" | "book" | "wear" | "pack" | "health" | "safe" | "other";
+const ICON: Record<Kind, string> = { go: "plane", book: "ticket", wear: "weather", pack: "bag", health: "heart", safe: "shield", other: "flag" };
+const ORDER: Kind[] = ["go", "book", "wear", "pack", "health", "safe", "other"];
 
 /** 标题、内容里有这些词就归到这一类（按顺序先命中先算） */
 const KINDS: [Kind, RegExp][] = [
-  ["wear", /天气|穿衣|气温|衣物|保暖|防晒|下雨|降雨/],
-  ["go", /交通|航班|机票|机场|出发|高铁|火车|省钱|费用|预算/],
+  ["wear", /天气|穿衣|气温|衣物|保暖|防晒|下雨|降雨|中暑/],
+  ["health", /饮水|水质|生水|冰块|生食|肠胃|蚊虫|蚊子|驱蚊|登革|疟疾|疫苗|药|医疗|保险|高反|晕车|晕船|过敏|止泻|补液|创可贴|预防|门诊/],
+  ["pack", /携带|装备|行李|打包|浮潜|水母衣|转换插头|插头|防水袋|墨镜|徒步鞋|交通卡|充电宝|保温杯|纱笼/],
+  ["go", /交通|航班|机票|机场|出发|高铁|火车|省钱|费用|预算|签证|入境|护照|通行证|电压|电话卡|流量|货币|换汇|支付|现金|小费/],
   ["book", /预约|门票|订票|预订|抢票|闭馆|开放/],
-  ["safe", /安全|防滑|小心|注意身体|高反|治安|防盗|健康/],
+  ["safe", /安全|防滑|小心|注意身体|治安|防盗|健康|摩托|右舵|租车|风俗|禁忌|寺庙|着装/],
 ];
 const FOOD = /美食|必吃|必尝|小吃|餐厅推荐/;
 /** 句子里有这些词，说明是"要做什么"，优先当要点 */
@@ -86,6 +88,8 @@ function brief(kind: Kind, body: string): string {
   --tt-go: var(--accent);
   --tt-book: var(--accent);
   --tt-wear: #2b7fd8;
+  --tt-health: #2e8b57;
+  --tt-pack: #8a6d3b;
   --tt-safe: var(--warn);
   --tt-other: var(--muted);
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
@@ -100,6 +104,8 @@ function brief(kind: Kind, body: string): string {
 .tt-icon { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--surface-2); }
 .tt-icon.go, .tt-icon.book { background: var(--accent-soft); }
 .tt-icon.safe { background: var(--warn-soft); }
+.tt-icon.health { background: rgba(46, 139, 87, 0.12); }
+.tt-icon.pack { background: rgba(138, 109, 59, 0.12); }
 .tt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
 .tt-label { font-size: 13px; font-weight: 700; }
 .tt-line { font-size: 14px; line-height: 1.55; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

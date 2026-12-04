@@ -59,7 +59,7 @@ public class FliggyFlightSource implements FlightPriceSource {
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             List<java.util.concurrent.Future<Result>> futures = SORTS.stream().map(sort -> executor.submit(() ->
                     remember(origin, destination, date, sort, seat,
-                            parse(cli.run(args(origin, destination, date, sort, seat)), seat)))).toList();
+                            parse(cli.run(args(origin, destination, date, sort, seat)), seat, destination)))).toList();
             for (var future : futures) {
                 try {
                     Result r = future.get();
@@ -94,7 +94,7 @@ public class FliggyFlightSource implements FlightPriceSource {
             return hit.offer();
         }
         // 空结果的重试由 FliggyCli 统一做
-        Result r = parse(cli.run(args(origin, destination, date, "3", null)));
+        Result r = parse(cli.run(args(origin, destination, date, "3", null)), null, destination);
         Offer low = cheapest(r);
         if (low != null) {
             lowestCache.put(key, new Lowest(low, System.currentTimeMillis()));
@@ -125,11 +125,15 @@ public class FliggyFlightSource implements FlightPriceSource {
     }
 
     static Result parse(JsonNode root) {
-        return parse(root, null);
+        return parse(root, null, null);
     }
 
-    /** data.itemList[] 每项一个行程：取第一段的出发、最后一段的到达；多段的标为中转。seat 不为空时只留这个舱位的。 */
-    static Result parse(JsonNode root, String seat) {
+    /**
+     * data.itemList[] 每项一个行程：取第一段的出发、最后一段的到达；多段的标为中转。seat 不为空时只留这个舱位的。
+     * destination 不为空时只留到达城市是它的：飞猪偶尔会无视目的地返回出发地的特价航班（查深圳→东京给了深圳→湛江），
+     * 盯价每小时自动跑，不过滤会把错价记进去。
+     */
+    static Result parse(JsonNode root, String seat, String destination) {
         // 飞猪自己出错时 data 是 null，message 里是原因（如"搜索机票低价行业失败"）
         if ((root.path("data").isNull() || root.path("data").isMissingNode()) && root.hasNonNull("message")) {
             // "搜索机票低价行业失败"基本是查得太频繁被飞猪限流，不是这天没航班
@@ -138,6 +142,7 @@ public class FliggyFlightSource implements FlightPriceSource {
                     : "飞猪这天的查询出错了（" + msg + "），稍后再试");
         }
         List<Offer> offers = new ArrayList<>();
+        int wrongCity = 0;
         for (JsonNode item : root.path("data").path("itemList")) {
             JsonNode journey = item.path("journeys").path(0);
             JsonNode segments = journey.path("segments");
@@ -150,6 +155,10 @@ public class FliggyFlightSource implements FlightPriceSource {
             }
             JsonNode first = segments.get(0);
             JsonNode last = segments.get(segments.size() - 1);
+            if (!sameCity(last.path("arrCityName").asText(null), destination)) {
+                wrongCity++;
+                continue;
+            }
             String flightNo = StreamSupport.stream(segments.spliterator(), false)
                     .map(s -> s.path("marketingTransportNo").asText()).collect(Collectors.joining("/"));
             String airline = first.path("marketingTransportName").asText();
@@ -163,7 +172,23 @@ public class FliggyFlightSource implements FlightPriceSource {
                     blank(first.path("depStationCode").asText(null)), blank(last.path("arrStationCode").asText(null)),
                     segments.size() > 1 ? blank(first.path("arrCityName").asText(null)) : null));
         }
+        if (offers.isEmpty() && wrongCity > 0) {
+            return Result.failed("飞猪", "飞猪这次返回的不是去" + destination + "的航班，稍后再试");
+        }
         return Result.of("飞猪", offers, null);
+    }
+
+    /**
+     * 到达城市是不是要去的目的地：目的地去掉括号里的机场码（"东京(NRT)"）和结尾的"市"后，两边互相包含就算是；
+     * 没给目的地或飞猪没给到达城市时不过滤。
+     */
+    static boolean sameCity(String arrCity, String destination) {
+        if (destination == null || destination.isBlank() || arrCity == null || arrCity.isBlank()) {
+            return true;
+        }
+        String want = destination.replaceAll("[（(].*$", "").replaceAll("市$", "").trim();
+        String got = arrCity.replaceAll("市$", "").trim();
+        return !want.isEmpty() && (got.contains(want) || want.contains(got));
     }
 
     private static String blank(String s) {

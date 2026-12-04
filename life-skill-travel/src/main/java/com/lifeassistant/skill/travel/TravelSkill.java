@@ -43,13 +43,19 @@ public class TravelSkill implements LifeSkill {
     private final RouteTools routeTools;
     private final com.lifeassistant.skill.travel.train.TrainTools trainTools;
     private final com.lifeassistant.skill.travel.flight.FlightStatusTools flightStatusTools;
+    private final com.lifeassistant.skill.travel.flight.watch.FlightWatchTools flightWatchTools;
+    private final com.lifeassistant.skill.travel.health.HealthTools healthTools;
     private final McpServerRegistry mcpServers;
 
     public TravelSkill(WeatherTools weatherTools, HikingTools hikingTools, TripTools tripTools,
                        TripEditTools tripEditTools, ScheduleTools scheduleTools, HotelLinkTools hotelLinkTools, WebSearchTools webSearchTools,
                        HotelPriceTools hotelPriceTools, FlightTools flightTools, FoodTools foodTools, RouteTools routeTools,
                        com.lifeassistant.skill.travel.train.TrainTools trainTools,
-                       com.lifeassistant.skill.travel.flight.FlightStatusTools flightStatusTools, McpServerRegistry mcpServers) {
+                       com.lifeassistant.skill.travel.flight.FlightStatusTools flightStatusTools,
+                       com.lifeassistant.skill.travel.flight.watch.FlightWatchTools flightWatchTools,
+                       com.lifeassistant.skill.travel.health.HealthTools healthTools, McpServerRegistry mcpServers) {
+        this.healthTools = healthTools;
+        this.flightWatchTools = flightWatchTools;
         this.trainTools = trainTools;
         this.flightStatusTools = flightStatusTools;
         this.weatherTools = weatherTools;
@@ -111,12 +117,12 @@ public class TravelSkill implements LifeSkill {
     private static final Map<String, Set<String>> TOOLS = Map.of(
             "plan", Set.of("askTripRequirements", "proposeTripPlans", "saveTripPlan", "confirmTrip", "listMyTrips",
                     "dailyWeather", "quickHotels", "quickFlights", "quickTrains", "quickDrive", "findRestaurants", "searchGuides",
-                    "createEvent"),
+                    "createEvent", "destinationHealth"),
             "query", Set.of("dailyWeather", "hourlyWeather", "findAndCompareHotels", "compareHotelPrices", "hotelLinks",
                     "compareFlights", "quickTrains", "quickDrive", "compareRoutes", "searchGuides", "findRestaurants",
-                    "flightStatus"),
+                    "flightStatus", "watchFlight", "listFlightWatches", "stopFlightWatch"),
             "edit", Set.of("listMyTrips", "getTrip", "replaceTripItems", "removeTripItems", "addTripItems", "reorderTripDay",
-                    "swapTripDays", "rewriteTripDays", "changeTripHotel", "findAndCompareHotels", "quickHotels", "quickFlights",
+                    "swapTripDays", "rewriteTripDays", "changeTripHotel", "updateTripTips", "destinationHealth", "findAndCompareHotels", "quickHotels", "quickFlights",
                     "quickTrains", "confirmTrip", "createEvent", "listEvents", "deleteEvent", "dailyWeather"),
             "hiking", Set.of("dailyWeather", "hourlyWeather", "estimateHikingTime", "latestStartTime", "summitTemperature",
                     "assessHikingRisk"),
@@ -159,7 +165,8 @@ public class TravelSkill implements LifeSkill {
             工具返回值里有 card 字段时，结果已经以卡片展示给用户（价格、链接、逐日安排都在卡片上），
             不要再用表格或列表重复一遍，只用一两句话点评、给出首选；没有 card 字段时才用表格列出。
             缺的参数优先用常识和记忆补（比如出发城市用常住城市、人数默认 1 间房 2 人），实在没法确定才问，一次问完。
-            价格只能来自工具结果，不要编造；有老人小孩时，景点、强度、餐厅都要照顾到。
+            价格只能来自工具结果，不要编造；电话、预订渠道行程页上每项都有（来自高德和比价），回答里不用列，
+            更不能自己编号码；冬季可能闭园、要实名预约的景点提醒一句"出发前在行程里点电话问一下"。有老人小孩时，景点、强度、餐厅都要照顾到。
             用户记忆里"去过""不感兴趣"的地方，规划和推荐时都避开。""";
 
     private static final Map<String, String> PROMPTS = new java.util.LinkedHashMap<>();
@@ -187,7 +194,7 @@ public class TravelSkill implements LifeSkill {
                    只查定下来的那一种，不要机票高铁都查一遍。quickFlights 返回 alternatives（附近城市出发更省）时，
                    行程先按原出发地排，回答里用一句话告诉用户可以改从哪里出发、省多少、多花多久，让用户选。
 4. 查价只用快速查价：住宿用 quickHotels（每个城市或片区一次），大交通用上面选定的工具（去程、回程各一次），
-                   和天气（dailyWeather，填 startDate、endDate 为出行首尾两天，from 填出发城市）、餐厅（findRestaurants，每个城市最多一次）、
+                   和目的地健康档案（destinationHealth，每个目的地一次，须知里的饮水、蚊虫、带药只按它写）、天气（dailyWeather，填 startDate、endDate 为出行首尾两天，from 填出发城市）、餐厅（findRestaurants，每个城市最多一次）、
                    当季玩法（searchGuides，recentOnly 填 true，query 写"目的地 + 出发月份 + 同行人 + 必玩 小众"，
                    如"阿勒泰 12月 亲子 必玩 小众"；跨几个地方的最多搜两次，每个主要目的地一次）一起并行调用。
                    按天气排行程：
@@ -209,7 +216,16 @@ public class TravelSkill implements LifeSkill {
                      攻略里的门票、开放时间可能过时，拿不准的不写死。
                    - 回答里一句话带上这份行程参考了哪些攻略的说法（不用贴链接）。
                 5. 生成行程：调用 saveTripPlan，days 写完整的逐日安排（每项写开始结束时间、类型、地点名、地址、一句说明、
-                   人均花费；餐厅的 url 填 dianpingUrl）。说明控制在 30 个字以内，tips 只写最要紧的三五条，写得越短方案出得越快。
+                   人均花费；餐厅的 url 填 dianpingUrl）。说明控制在 30 个字以内。
+                   tips 是出行须知：一行一条、格式"标题：内容"，每条不超过 40 字，按这个目的地用得上的写，不相关的不写：
+                   天气穿衣（写 dailyWeather 给的温度范围）、饮水饮食（自来水能不能直接喝、冰块生食）、蚊虫防疫（登革热、疟疾地区
+                   要驱蚊液和长袖）、防晒中暑、签证入境、插头电压和电话卡、货币支付、交通安全（右舵、租摩托、打车软件）、
+                   带药预防、推荐携带（带上会玩得更舒服的：按 destinationHealth 的 gear 写，再按天气加衣物，这条可以到 60 字）、
+                   风俗禁忌、高反、预约门票。出境游一般七到九条，国内四到六条；
+                   饮水饮食、蚊虫防疫、带药预防这三条只按 destinationHealth 返回的写（这条可以到 60 字）：medicines 里的药照抄，
+                   mosquito、malaria、yellowFever、altitude、rabies 有的才写、没有的不写，clinic 有值时一定写上那句；
+                   unknown 时只写带常备药。不要自己写处方药名和剂量；有老人小孩或慢性病的提醒带足日常药和处方单。
+                   出境游在第 4 步搜攻略时多搜一次"目的地 注意事项 饮水 蚊虫 签证"把常识核对一遍。只写常识性提示，政策类让用户以官方为准。
                    过夜行程必须填 stays：从 quickHotels 结果里按预算和偏好选定一家（酒店名原样用），写入住和离店日期。
                    飞机写成 TRANSPORT 项，name 带航班号（如"东航 MU5402 双流T2 → 萧山T3"）；高铁 name 带车次号
                    （如"高铁 G934 深圳北 → 长沙南"）；时间用查到的，note 里不写价格和平台（后端会写上）。
@@ -239,13 +255,18 @@ public class TravelSkill implements LifeSkill {
                   一班都没查到时按返回的 notice 说原因，不要把报错原样念给用户，也不要编航班和价格。
                 - 天气：为出行、爬山问天气用 dailyWeather，爬山当天看 hourlyWeather。
                 - 航班动态（现在什么情况、登机口、延误了吗、行李转盘）：用 flightStatus，挑用户关心的说；
-                  返回 hint 时在最后用一句话带上（用了多少积分）；返回 error 原样转告。""");
+                  返回 hint 时在最后用一句话带上（用了多少积分）；返回 error 原样转告。
+                - 盯机票价格（"帮我盯着""降价提醒我"）：用 watchFlight 建盯价，往返分两条；"深圳或附近""广州香港一起"填 nearby，
+                  "只要直飞"填 directOnly。返回的现价说一句（几个出发地的说清最便宜的是哪个城市出发），再把 hint 转告用户。
+                  问"我在盯哪些""降了吗"用 listFlightWatches；"不用盯了"用 stopFlightWatch。""");
         PROMPTS.put("edit", """
                 【改已保存的行程】只改相关的部分，不要整份重写：
                 - 先 getTrip 读出当前内容（不知道是哪个行程时先 listMyTrips），用里面的 id 和日期定位；id 对不上时重新 getTrip 再改。
                 - 换几项用 replaceTripItems，删几项用 removeTripItems，加一两项用 addTripItems，某天先后顺序用 reorderTripDay，
                   两天对调用 swapTripDays，换酒店用 changeTripHotel（先用 findAndCompareHotels 比价）；
                   整天重排、加天减天、改日期、加一段新目的地（连住宿）用 rewriteTripDays，只写变化的那几天。
+                - 用户要补注意事项（当地水质、蚊虫、气温、签证、插头这些）用 updateTripTips：先 getTrip 看现有的 tips，
+                  再 destinationHealth 查目的地档案，饮水、蚊虫、带药只按档案写，在原 tips 基础上改好整段再传，一行一条"标题：内容"。
                 - 改景点、调顺序、删加几项都不查价；日期、城市、人数变了，才用快速查价（quickHotels、quickFlights、quickTrains）
                   重查受影响的那一段。同一处改动一次调用改完，不要拆成好几次保存。
                 - 改完会有改动卡（写了改了什么，能撤销），回答里用一两句说改了什么、为什么，不要把整份行程再写一遍。
@@ -267,7 +288,7 @@ public class TravelSkill implements LifeSkill {
     @Override
     public List<Object> tools() {
         return List.of(weatherTools, hikingTools, tripTools, tripEditTools, scheduleTools, hotelLinkTools, hotelPriceTools,
-                flightTools, foodTools, webSearchTools, routeTools, trainTools, flightStatusTools);
+                flightTools, foodTools, webSearchTools, routeTools, trainTools, flightStatusTools, flightWatchTools, healthTools);
     }
 
     /** MCP 工具：高德地图和 RollingGo 酒店（都是用到才连，出错自动重连）；没配置的返回空。返回给模型的内容限长。 */

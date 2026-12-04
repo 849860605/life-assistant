@@ -722,6 +722,24 @@ public class TripEditor {
         });
     }
 
+    /** 只改出行须知（tips），逐日安排和住宿都不动，存成一个新版本。 */
+    public Patched patchTips(UserCtx ctx, long tripId, String tips) {
+        return locked(tripId, () -> {
+            TripService.TripDetail detail = tripService.get(ctx, tripId, null);
+            Itinerary before = itinerary(detail);
+            int fromVersion = detail.version().getVersion();
+            String cleaned = tips == null || tips.isBlank() ? null : tips.trim();
+            if (java.util.Objects.equals(cleaned, before.tips())) {
+                return Patched.rejected(fromVersion, List.of("出行须知和当前版本一样，没有改动"));
+            }
+            Itinerary updated = before.withTips(cleaned);
+            List<String> changes = List.of(cleaned == null ? "去掉出行须知" : "更新出行须知");
+            TripService.TripDetail saved = tripService.saveVersion(ctx, tripId, new TripService.TripDraft(null, null,
+                    null, null, null, updated.toMarkdown(), changes.get(0), json(updated), false), "AI", fromVersion);
+            return new Patched(fromVersion, saved, changes, List.of(), List.of());
+        });
+    }
+
     /**
      * 对话里换酒店：stayId 为空时行程只有一段住宿就换那段、没有住宿就新加一段；和页面上换酒店走同一套逻辑
      * （关联到原酒店的入住、回酒店等项跟着改，原来那家放回候选），返回改动摘要。

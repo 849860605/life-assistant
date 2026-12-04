@@ -1077,3 +1077,59 @@ export interface CreditEntry {
   note?: string | null;
   createdAt: string;
 }
+
+/** 一条机票盯价：lastPrice 是最近查到的各平台最低价，prevPrice 上一次的，lowestPrice 开始盯以来最低。 */
+export interface FlightWatch {
+  id: number;
+  origin: string;
+  destination: string;
+  depDate: string;
+  cabin: "ECONOMY" | "BUSINESS" | "FIRST";
+  /** 一起盯的附近出发城市，逗号隔开 */
+  extraOrigins?: string | null;
+  directOnly?: boolean | null;
+  targetPrice?: number | null;
+  status: "ACTIVE" | "PAUSED" | "DONE";
+  lastPrice?: number | null;
+  /** 最低价从哪个城市出发 */
+  lastOrigin?: string | null;
+  lastPlatform?: string | null;
+  lastFlightNo?: string | null;
+  lastUrl?: string | null;
+  prevPrice?: number | null;
+  lowestPrice?: number | null;
+  lowestAt?: string | null;
+  lastCheckedAt?: string | null;
+  lastError?: string | null;
+  /** 各出发地这次的最低价 JSON，如 {"深圳":2206,"广州":1622} */
+  originPrices?: string | null;
+  /** 这次查到的航班列表 JSON（FlightWatchFlight[]），直飞在前、再按价格 */
+  topFlights?: string | null;
+  createdAt: string;
+}
+
+/** 盯价存下来的一班航班 */
+export interface FlightWatchFlight {
+  origin?: string | null;
+  flightNo: string;
+  airline?: string | null;
+  dep: string;
+  arr: string;
+  nextDay: boolean;
+  minutes?: number | null;
+  transfer: boolean;
+  via?: string | null;
+  price: number;
+  platform?: string | null;
+  url?: string | null;
+}
+
+/** 盯价的一个价格点 */
+export interface FlightWatchPrice {
+  id: number;
+  price: number;
+  origin?: string | null;
+  platform?: string | null;
+  flightNo?: string | null;
+  checkedAt: string;
+}

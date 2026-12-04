@@ -30,6 +30,25 @@ class FlightSourceParseTest {
         assertThat(result.offers()).anySatisfy(o -> assertThat(o.airline()).isEqualTo("海南航空"));
     }
 
+    /** 飞猪偶尔无视目的地返回出发地的特价航班：给了目的地就只留到达城市对得上的，一班都对不上算查失败。 */
+    @Test
+    void fliggyDropsFlightsToOtherCities() throws IOException {
+        String json = """
+                {"data":{"itemList":[
+                  {"ticketPrice":"230.00","journeys":[{"segments":[{"depCityName":"深圳","arrCityName":"湛江","depDateTime":"2026-12-20 22:20:00","arrDateTime":"2026-12-20 23:30:00","marketingTransportNo":"CZ1","marketingTransportName":"南航"}]}]},
+                  {"ticketPrice":"1627.00","journeys":[{"segments":[{"depCityName":"深圳","arrCityName":"东京","depDateTime":"2026-12-20 12:40:00","arrDateTime":"2026-12-20 18:00:00","marketingTransportNo":"ZH651","marketingTransportName":"深航"}]}]}
+                ]}}
+                """;
+        com.fasterxml.jackson.databind.JsonNode root = new ObjectMapper().readTree(json);
+        FlightPriceSource.Result r = FliggyFlightSource.parse(root, null, "东京(NRT)");
+        assertThat(r.offers()).extracting(FlightPriceSource.Offer::flightNo).containsExactly("ZH651");
+        assertThat(FliggyFlightSource.parse(root, null, "北京市").status()).isEqualTo("FAILED");
+        // 没给目的地不过滤
+        assertThat(FliggyFlightSource.parse(root).offers()).hasSize(2);
+        assertThat(FliggyFlightSource.sameCity("北京", "北京市")).isTrue();
+        assertThat(FliggyFlightSource.sameCity("上海", "北京")).isFalse();
+    }
+
     @Test
     void ctripFlightsFromMarkdown() throws IOException {
         FlightPriceSource.Result result = CtripFlightSource.parse(read("ctrip.md"));

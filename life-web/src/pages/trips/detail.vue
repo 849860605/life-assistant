@@ -88,6 +88,9 @@
                     <view v-if="EDITABLE.includes(item.type)" class="amap-links">
                       <text class="amap" @click.stop="openUrl(amapUrl(item, city))"><Icon name="pin" :size="12" color="var(--accent)" /> 高德地图</text>
                       <text class="amap" @click.stop="openUrl(amapNavUrl(item, city))"><Icon name="nav" :size="12" color="var(--accent)" /> 导航</text>
+                      <text v-if="telsOfItem(item).length" class="amap" @click.stop="call(telsOfItem(item))"><Icon name="call" :size="12" color="var(--accent)" /> {{ telsOfItem(item).join(" / ") }}</text>
+                      <text v-if="item.type === 'SPOT'" class="amap" @click.stop="openSpot(item)"><Icon name="ticket" :size="12" color="var(--accent)" /> 门票/预约</text>
+                      <text v-else-if="channels(item).length" class="amap" @click.stop="pickChannel(channels(item), openUrl)"><Icon name="ticket" :size="12" color="var(--accent)" /> {{ channelLabel(item) }}</text>
                     </view>
                     <view v-if="transportNav(item)" class="amap-links">
                       <text class="amap" @click.stop="openUrl(transportNav(item)!.url)"><Icon name="nav" :size="12" color="var(--accent)" /> {{ transportNav(item)!.label }}</text>
@@ -176,6 +179,7 @@
                   <view class="food-name">{{ h.name }}</view>
                   <view class="food-meta"><text v-if="h.rating" class="star">★ {{ h.rating }}</text> <text class="muted">{{ h.category }}</text></view>
                   <view v-if="h.distance != null" class="muted small">距离 {{ distanceText(h.distance) }}</view>
+                  <view v-if="splitTels(h.tel).length" class="small hotel-tel" @click="call(splitTels(h.tel))"><Icon name="call" :size="12" color="var(--accent)" /> {{ splitTels(h.tel)[0] }}</view>
                   <view v-if="nearbyPrice(h)" class="small" :class="nearbyPrice(h)?.price != null ? 'cost' : 'muted'">{{ priceText(nearbyPrice(h)) }}</view>
                 </view>
                 <button v-if="isCurrent" class="btn ghost small add" :class="{ done: added[h.id] }" :disabled="added[h.id]" @click="addPlace(h, 'HOTEL')">{{ added[h.id] ? "已加入" : "加入行程" }}</button>
@@ -301,8 +305,11 @@
                 <view v-if="item.note" class="stop-note">{{ item.note }}</view>
                 <FlightStatusCard v-if="day && flightNoOf(item)" :flight-no="flightNoOf(item)!" :date="day.date" compact />
                 <view v-if="EDITABLE.includes(item.type)" class="amap-links">
-                  <text class="amap" @click.stop="openUrl(amapUrl(item, city))"><Icon name="pin" :size="12" color="var(--accent)" /> 高德地图</text>
+                  <text class="amap" @click.stop="openUrl(amapUrl(item, city))"><Icon name="pin" :size="12" color="var(--accent)" /> 地图</text>
                   <text class="amap" @click.stop="openUrl(amapNavUrl(item, city))"><Icon name="nav" :size="12" color="var(--accent)" /> 导航</text>
+                  <text v-if="telsOfItem(item).length" class="amap" @click.stop="call(telsOfItem(item))"><Icon name="call" :size="12" color="var(--accent)" /> 电话</text>
+                  <text v-if="item.type === 'SPOT'" class="amap" @click.stop="openSpot(item)"><Icon name="ticket" :size="12" color="var(--accent)" /> 门票</text>
+                  <text v-else-if="channels(item).length" class="amap" @click.stop="pickChannel(channels(item), openUrl)"><Icon name="ticket" :size="12" color="var(--accent)" /> {{ channelLabel(item) }}</text>
                 </view>
                 <view v-if="transportNav(item)" class="amap-links">
                   <text class="amap" @click.stop="openUrl(transportNav(item)!.url)"><Icon name="nav" :size="12" color="var(--accent)" /> {{ transportNav(item)!.label }}</text>
@@ -424,6 +431,7 @@ import { splitBudget } from "../../utils/budget";
 import { useWide } from "../../utils/screen";
 import { doneable, doneText, hm, mdw, openUrl, shortDate } from "../../utils/format";
 import { hotelPrice, loadHotelPrices, priceText, stayDates, type HotelPrice } from "../../utils/hotelPrice";
+import { call, loadContacts, pickChannel, splitTels, telsOf, type Channel } from "../../utils/contacts";
 import { anyChecking, flightChecking, flightNoOf, pollWhileChecking, stayChecking } from "../../utils/priceCheck";
 import { amapNavUrl, amapUrl, cityOf, dayMapUrl, dayTravel, distanceText, duration as duration2, legFrom, located, needsGeo } from "../../utils/place";
 
@@ -584,6 +592,36 @@ function itemLink(it: ItineraryItem): string | undefined {
   if (it.type !== "HOTEL") return it.url;
   return stayOfItem(it)?.url || it.url || itemPrice(it)?.url;
 }
+
+/** 电话：酒店项自己没有高德 id 时用对应住宿的 */
+function telsOfItem(it: ItineraryItem): string[] {
+  return telsOf(it.poiId || (it.type === "HOTEL" ? stayOfItem(it)?.poiId : undefined));
+}
+
+/** 预订渠道：酒店是各平台报价（带价格，比价后有），餐厅是这一项的点评链接 */
+function channels(it: ItineraryItem): Channel[] {
+  if (it.type === "HOTEL") {
+    const quotes = stayOfItem(it)?.quotes?.length ? stayOfItem(it)!.quotes! : itemPrice(it)?.quotes || [];
+    const out = quotes.filter((q) => q.url).map((q) => ({ label: q.price ? `${q.platform} ¥${q.price}/晚` : q.platform, url: q.url! }));
+    const link = itemLink(it);
+    return out.length ? out : link ? [{ label: "预订页", url: link }] : [];
+  }
+  return it.type === "FOOD" && it.url ? [{ label: siteName(it.url), url: it.url }] : [];
+}
+
+function channelLabel(it: ItineraryItem): string {
+  return it.type === "HOTEL" ? "预订" : channels(it)[0]?.label || "店铺页";
+}
+
+/** 链接是哪个平台的，按钮上显示平台名 */
+function siteName(url: string): string {
+  if (/dianping\.com|dpurl\.cn/.test(url)) return "大众点评";
+  if (/meituan\.com/.test(url)) return "美团";
+  return "店铺页";
+}
+
+// 当天各项的电话：切到哪天查哪天，查过的不再查
+watch(day, (d) => loadContacts((d?.items || []).flatMap((it) => [it.poiId, it.type === "HOTEL" ? stayOfItem(it)?.poiId : undefined])), { immediate: true });
 
 /** 行程没定住宿时推荐的附近酒店：按当天入住一晚查价 */
 function nearbyPrice(h: Place) {
@@ -1515,8 +1553,8 @@ async function loadVersions() {
 .m-stay { margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .m-stay-title { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
 .m-pdf { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 13px; color: var(--accent); cursor: pointer; }
-.amap-links { display: flex; gap: 12px; margin-top: 4px; }
-.amap { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--accent); cursor: pointer; }
+.amap-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.amap { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; white-space: nowrap; font-size: 12px; color: var(--accent); cursor: pointer; }
 .done-btn { align-self: flex-start; margin: 2px 0; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
 .done-btn.on { border-color: transparent; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
 .booked-tag { margin-left: 6px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
@@ -1532,6 +1570,7 @@ async function loadVersions() {
 .m-links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .m-link { font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .info-mask { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.3); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.hotel-tel { color: var(--accent); cursor: pointer; }
 .info-sheet { width: 100%; max-width: 480px; background: var(--surface); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
 .info-title { font-size: 16px; font-weight: 600; }
 .info-row { display: flex; gap: 12px; }

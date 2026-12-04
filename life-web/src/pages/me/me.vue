@@ -27,6 +27,7 @@
       <view class="link-row" @click="goSchedule"><text>我的日程和提醒</text><text class="muted">›</text></view>
       <view class="link-row" @click="go('/pages/chat/chat')"><text>对话记录</text><text class="muted">›</text></view>
       <view class="link-row" @click="go('/pages/fav/fav')"><text>我的收藏</text><text class="muted">›</text></view>
+      <view class="link-row" @click="go('/pages/search/watch')"><text>机票盯价</text><text class="muted">每小时推一条价格汇总 ›</text></view>
       <view class="link-row" @click="mail.open = !mail.open">
         <text>{{ user?.email ? "邮箱" : "绑定邮箱" }}</text>
         <text class="muted">{{ mail.open ? "收起" : user?.email ? `${user.email} · 换绑 ›` : "绑了能用邮箱登录、找回密码 ›" }}</text>

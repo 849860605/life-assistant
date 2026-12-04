@@ -66,6 +66,10 @@
           <text class="link" @click="openUrl(amapNavUrl(item, city))"><Icon name="nav" :size="13" color="var(--accent)" /> 导航</text>
           <text v-if="pageUrl" class="link" @click="openUrl(pageUrl)"><Icon name="ticket" :size="13" color="var(--accent)" /> 飞猪景点页</text>
         </view>
+        <view v-if="tels.length" class="links">
+          <text class="link" @click="call(tels)"><Icon name="call" :size="13" color="var(--accent)" /> {{ tels.join(" / ") }}</text>
+        </view>
+        <view v-if="tels.length" class="fine">电话来自高德地图，冬季、节假日开放情况建议先打电话问</view>
       </view>
     </view>
 
@@ -85,11 +89,12 @@ import { api } from "../api";
 import type { ItineraryItem, SpotRules, TicketProduct, TicketSpot } from "../api/types";
 import { openUrl } from "../utils/format";
 import { amapNavUrl, amapUrl } from "../utils/place";
+import { call, loadContacts, telsOf } from "../utils/contacts";
 import Icon from "./Icon.vue";
 
 /**
  * 景点详情（行程页点景点照片或名字打开）：简介（AI 根据飞猪和网上资料整理，存下来大家共用）、这次的安排、
- * 开放时间和预约（携程问道）、门票（飞猪）、位置；底部是保留、已预约、已去、换一个、不感兴趣。
+ * 开放时间和预约（携程问道）、门票（飞猪）、位置和电话（高德）；底部是保留、已预约、已去、换一个、不感兴趣。
  * inline 时（电脑）放在行程页中间栏、紧挨着时间线，往下滚时停在屏幕上，开着时点别的景点直接切换，按 Esc 关；
  * 手机上从底部弹出。看详情不扣积分。
  */
@@ -106,6 +111,7 @@ const products = ref<TicketProduct[]>([]);
 const loading = reactive({ detail: true, rules: true, tickets: true });
 
 const photo = computed(() => props.item.photo || spot.value?.photo || "");
+const tels = computed(() => telsOf(props.item.poiId));
 const pageUrl = computed(() => props.item.url || spot.value?.url || "");
 /** 建议玩多久 */
 const stay = computed(() => {
@@ -150,6 +156,7 @@ watch(
     rulesError.value = "";
     products.value = [];
     Object.assign(loading, { detail: true, rules: true, tickets: true });
+    loadContacts([props.item.poiId]);
     api.spotDetail(props.city, name)
       .then((d) => { if (same()) { spot.value = d.spot; intro.value = d.intro || d.spot?.description || null; aiWritten.value = !!d.intro && d.aiWritten; } })
       .catch(() => {})

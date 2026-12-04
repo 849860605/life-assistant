@@ -11,6 +11,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -38,6 +40,8 @@ public class AmapPlaceService {
     /** 按当前路况算的驾车路线只缓存这么久 */
     private static final long LIVE_MILLIS = 10 * 60 * 1000L;
     private static final int CACHE_SIZE = 2000;
+    /** 按 id 查详情一次最多带这么多个 id（高德的上限） */
+    private static final int DETAIL_BATCH = 10;
     private static final long MIN_INTERVAL_MILLIS = 220;
     /** 静态地图一条折线最多放这么多个点，多了 URL 太长 */
     private static final int MAX_PATH_POINTS = 90;
@@ -140,6 +144,53 @@ public class AmapPlaceService {
                 () -> places(get("/v5/place/around", "location", location, "keywords", nullToEmpty(keywords),
                         "types", nullToEmpty(types), "radius", String.valueOf(radius), "sortrule", "weight",
                         "page_size", String.valueOf(size), "show_fields", "photos,business")));
+    }
+
+    /**
+     * 按高德 id 批量查地点，主要用来取电话（行程里每一项都存了 id）。每个 id 单独缓存一天，没缓存的每 10 个一批去查；
+     * 查不到的 id 不在结果里，某一批查失败就跳过这一批。
+     */
+    public Map<String, Place> details(Collection<String> ids) {
+        Map<String, Place> out = new LinkedHashMap<>();
+        List<String> missing = new ArrayList<>();
+        for (String id : new LinkedHashSet<>(ids)) {
+            Cached hit = cache.get("detail|" + id);
+            if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_MILLIS) {
+                if (hit.value() instanceof Place p) {
+                    out.put(id, p);
+                }
+            } else {
+                missing.add(id);
+            }
+        }
+        for (int i = 0; i < missing.size(); i += DETAIL_BATCH) {
+            List<String> batch = missing.subList(i, Math.min(i + DETAIL_BATCH, missing.size()));
+            Map<String, Place> found = new LinkedHashMap<>();
+            try {
+                places(get("/v5/place/detail", "id", String.join("|", batch), "show_fields", "photos,business"))
+                        .forEach(p -> found.put(p.id(), p));
+            } catch (RuntimeException e) {
+                log.debug("高德按 id 查地点失败：{}", e.getMessage());
+                continue;
+            }
+            long now = System.currentTimeMillis();
+            for (String id : batch) {
+                cache.put("detail|" + id, new Cached(now, found.get(id)));
+                if (found.containsKey(id)) {
+                    out.put(id, found.get(id));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 高德的电话字段可能有几个号码，用分号隔开，拆成列表；没有返回空列表。 */
+    public static List<String> tels(String tel) {
+        if (!StringUtils.hasText(tel)) {
+            return List.of();
+        }
+        return Arrays.stream(tel.split("[;；,，、]+")).map(String::trim)
+                .filter(t -> t.matches("[0-9+\\-()（）转 ]{5,}")).distinct().toList();
     }
 
     /** 按名称在城市里找最像的那个地点，名称对不上（比如"入住酒店"这种泛称）返回空。 */

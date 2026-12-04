@@ -6,6 +6,7 @@ import type {
   TodayAgenda,
   BriefSettings,
   DayReminderSettings,
+  FlightWatch, FlightWatchPrice,
   UploadView,
   BookingState, ChangeReason, ChatMessage, Conversation, DayPreview, FlightPick, FlightPreview, FlightRules, FlightSearch, FoodResult, DayTickets, HotelComparison, HotelSearchResult, SpotDetail, SpotRules, TicketProduct, TuniuTicket, TicketSpot, TuniuCabin, StayPick, StayPreview, Meal, MealPreview, MemoryCategory, MemoryItem, OptimizeGoal, Place, PlacePick,
   ScheduleEvent, TokenView, PayOrder, PayQuery, MembershipView, MembershipLog,
@@ -176,6 +177,8 @@ export const api = {
   resolveLocation: (lng: number, lat: number) =>
     request<{ lng: number; lat: number; city: string; district: string | null; address: string | null }>(
       "GET", "/api/v1/location/resolve" + qs({ lng, lat })),
+  /** 按高德 id 查电话：id → 号码列表，没电话的不在结果里 */
+  placeContacts: (ids: string[]) => request<Record<string, string[]>>("GET", "/api/v1/places/contacts" + qs({ ids: ids.join(",") })),
   places: (p: { kind?: "spot" | "food" | "hotel"; city?: string; keyword?: string; lng?: number; lat?: number; radius?: number; size?: number }) =>
     request<Place[]>("GET", "/api/v1/places" + qs(p)),
   searchFlights: (origin: string, destination: string, date: string, cabin?: string, refresh?: boolean) =>
@@ -260,6 +263,15 @@ export const api = {
   favorites: (kind?: string, q?: string) => request<Favorite[]>("GET", "/api/v1/favorites" + qs({ kind, q })),
   addFavorite: (body: Omit<Favorite, "id" | "createdAt">) => request<Favorite>("POST", "/api/v1/favorites", body),
   removeFavorite: (id: number) => request<void>("DELETE", `/api/v1/favorites/${id}`),
+  /** 机票盯价：每小时查一次各平台最低价，汇总推送 */
+  flightWatches: () => request<{ watches: FlightWatch[]; hasChannel: boolean }>("GET", "/api/v1/flight-watches"),
+  addFlightWatch: (body: { origin: string; destination: string; date: string; cabin?: string; targetPrice?: number | null; nearby?: boolean; directOnly?: boolean }) =>
+    request<FlightWatch>("POST", "/api/v1/flight-watches", body),
+  pauseFlightWatch: (id: number, paused: boolean) => request<FlightWatch>("PUT", `/api/v1/flight-watches/${id}/${paused ? "pause" : "resume"}`),
+  setFlightWatchTarget: (id: number, targetPrice: number | null) => request<FlightWatch>("PUT", `/api/v1/flight-watches/${id}/target`, { targetPrice }),
+  checkFlightWatch: (id: number) => request<FlightWatch>("POST", `/api/v1/flight-watches/${id}/check`),
+  flightWatchPrices: (id: number) => request<FlightWatchPrice[]>("GET", `/api/v1/flight-watches/${id}/prices`),
+  removeFlightWatch: (id: number) => request<void>("DELETE", `/api/v1/flight-watches/${id}`),
   membership: () => request<MembershipView>("GET", "/api/v1/membership"),
   /** 航班实时动态：免费用户扣试查次数，会员不限；date 不填是今天 */
   flightStatus: (no: string, date?: string) => request<FlightStatusResult>("GET", "/api/v1/flights/status" + qs({ no, date })),

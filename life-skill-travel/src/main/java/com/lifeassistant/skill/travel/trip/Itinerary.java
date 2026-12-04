@@ -67,6 +67,11 @@ public record Itinerary(List<Day> days, String tips, Boolean geo, List<Stay> sta
         return new Itinerary(newDays, tips, geo, stays, booked, bookingStatus, done, transport, legModes, checking);
     }
 
+    /** 换掉出行须知（tips），其余不变。 */
+    public Itinerary withTips(String newTips) {
+        return new Itinerary(days, newTips, geo, stays, booked, bookingStatus, done, transport, legModes, checking);
+    }
+
     /** 换掉住宿，其余不变。 */
     public Itinerary withStays(List<Stay> newStays) {
         return new Itinerary(days, tips, geo, newStays, booked, bookingStatus, done, transport, legModes, checking);

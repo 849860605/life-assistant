@@ -30,6 +30,7 @@
         >{{ q.platform }} {{ q.price ? "¥" + q.price : "—" }}<text v-if="q.url"> ›</text></text>
       </view>
       <view v-if="h.mismatch" class="hotel-note warn">{{ h.mismatch }}</view>
+      <view v-if="h.tels.length" class="hotel-tel" @click="call(h.tels)"><Icon name="call" :size="12" color="var(--accent)" /> {{ h.tels.join(" / ") }}</view>
     </view>
     <view class="xcard-foot">
       {{ ranked ? "按网上口碑排序（美团评分按评价条数加权、高德评分），价格不参与排序。" : "按最低价排序。" }}各平台口径不同（RollingGo 实时可订价、飞猪明码价、携程参考价、美团约价），以预订页为准；部分链接含推广参数，不影响排序。
@@ -40,6 +41,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { openUrl, queriedAt, shortDate } from "../../utils/format";
+import { call } from "../../utils/contacts";
+import Icon from "../Icon.vue";
 
 /**
  * 酒店卡：每家酒店各平台的每晚价格；后端按口碑排过序（结果带 review）就保持那个顺序，否则按最低价从低到高排。
@@ -70,6 +73,7 @@ const hotels = computed(() =>
         best,
         review: r.review,
         note: quotes.find((q: any) => q.platform === "RollingGo")?.note,
+        tels: (r.tels || []) as string[],
         mismatch: other ? `${other.platform} 匹配到的是"${other.matchedName}"，注意核对` : "",
       };
     })
@@ -78,6 +82,7 @@ const hotels = computed(() =>
 </script>
 
 <style scoped>
+.hotel-tel { margin-top: 6px; font-size: 12px; color: var(--accent); cursor: pointer; display: flex; align-items: center; gap: 4px; }
 .hotel-top { display: flex; align-items: flex-start; gap: 12px; }
 .hotel-name { flex: 1; min-width: 0; font-weight: 600; }
 .hotel-price { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }

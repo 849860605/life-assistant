@@ -59,6 +59,10 @@ public class DayReminders {
     private final NotificationService notificationService;
     private final UserService userService;
     private final WeatherBoard weather;
+    private final com.lifeassistant.skill.travel.trip.TripService tripService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    /** 出发前一晚的推送里最多带几条出行须知 */
+    static final int MAX_TIP_LINES = 4;
 
     /** 给页面看的设置；hasChannel 表示填没填推送渠道。 */
     public record Settings(boolean leaveEnabled, int leaveLead, boolean eveningEnabled, String eveningTime,
@@ -254,8 +258,45 @@ public class DayReminders {
         if (day.trip() == null && city != null) {
             rain(city, date).ifPresent(lines::add);
         }
+        // 明天是某个行程的第一天：把出行须知的前几条带上（饮水、蚊虫、签证这些出发前要准备的）
+        if (day.trip() != null && day.trip().dayNo() == 1) {
+            List<String> tips = tipLines(tripTips(userId, day.trip().id()), MAX_TIP_LINES);
+            if (!tips.isEmpty()) {
+                lines.add("出发前看一眼：");
+                lines.addAll(tips);
+            }
+        }
         return new Notice(dayTitle(date) + " · " + day.entries().size() + " 件事", String.join("\n", lines), "明天",
                 AppLinks.schedule(date, null), "active");
+    }
+
+    /** 行程当前版本的出行须知，没有或读不出返回 null。 */
+    private String tripTips(long userId, long tripId) {
+        try {
+            String json = tripService.get(UserCtx.of(userId), tripId, null).version().getItinerary();
+            return json == null ? null : objectMapper.readTree(json).path("tips").asText(null);
+        } catch (Exception e) {
+            log.warn("推明天安排时读行程 {} 的须知失败：{}", tripId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** 出行须知里"标题：内容"的行，去掉列表符号和加粗，最多取 max 条；没有这种格式的行就不带。 */
+    static List<String> tipLines(String tips, int max) {
+        if (tips == null || tips.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String raw : tips.split("\n+")) {
+            String line = raw.replaceFirst("^\\s*(?:[-*•]|\\d+[.、])\\s*", "").replace("**", "").trim();
+            if (line.matches("^[^：:]{2,12}[：:].+$")) {
+                out.add(line);
+                if (out.size() >= max) {
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /** 明天要下雨就提醒带伞；查不到天气不提。 */

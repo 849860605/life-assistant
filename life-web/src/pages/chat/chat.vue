@@ -25,7 +25,7 @@
         <view class="eyebrow">
           <BrandMark :size="18" /><text>星络 · 日常安排与出行</text>
         </view>
-        <text class="hero-title">今天的事，我帮你排得走得通</text>
+        <text class="hero-title">你好，我是星络</text>
         <text class="hero-sub">说一句要做什么、在哪，我算好路上时间；有变化帮你重排。出门旅行也交给我。</text>
         <!-- 当前城市的今天天气：手机上这一行兼作换城市的入口，电脑上城市在顶部导航里换，点开直接看天气页 -->
         <view v-if="weather || !wide" class="hero-weather" :class="{ tap: !wide }" @click="tapWeather">
@@ -169,7 +169,7 @@
               :auto-height="true"
               :maxlength="4000"
               :show-confirm-bar="false"
-              confirm-type="send"
+              confirm-type="return"
               :placeholder="hero ? '明天下午三点去华西医院拿报告，或者：周末从' + city + '出发玩两天…' : sending ? '可以随时补充，星络下一步就会看到' : '你可以继续补充需求，例如：更换航班、增加景点…'"
               @confirm="sendInput"
               @blur="inputFocus = false"
@@ -214,7 +214,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch, onMounted, onUnmounted } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { api } from "../../api";
 import { ApiError, getToken, showError } from "../../api/http";
@@ -329,6 +329,32 @@ function uploadPicked(files: any[], room: number) {
 }
 
 /** 输入框发送：带上识别好的附件；只发了文件没打字时补一句。 */
+/**
+ * 输入框的回车：电脑上 Enter 发送、Shift+Enter 或 Ctrl+Enter 换行；手机上 Enter 就是换行，点发送按钮发。
+ * uni 的 textarea 设了 confirm-type 后会把所有回车都拦成"确认"，换不了行，所以这里改成 return 类型、自己监听按键。
+ * 中文输入法选词时的回车（isComposing）不算。
+ */
+function onComposerKeydown(e: KeyboardEvent) {
+  if (e.key !== "Enter" || e.isComposing || (e as KeyboardEvent & { keyCode?: number }).keyCode === 229) return;
+  const el = e.target as HTMLElement | null;
+  if (!el || el.tagName !== "TEXTAREA" || !el.closest("#chat-input")) return;
+  if (!wide.value || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  sendInput();
+}
+
+onMounted(() => {
+  // #ifdef H5
+  document.addEventListener("keydown", onComposerKeydown, true);
+  // #endif
+});
+
+onUnmounted(() => {
+  // #ifdef H5
+  document.removeEventListener("keydown", onComposerKeydown, true);
+  // #endif
+});
+
 function sendInput() {
   if (sending.value) {
     interject();

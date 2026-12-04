@@ -89,6 +89,10 @@
 			"style": { "navigationBarTitleText": "我的收藏" }
 		},
 		{
+			"path": "pages/search/watch",
+			"style": { "navigationBarTitleText": "机票盯价" }
+		},
+		{
 			"path": "pages/travel/travel",
 			"style": { "navigationBarTitleText": "旅行服务" }
 		},

@@ -298,6 +298,19 @@ public class FlightTools {
                 }, m -> !m.containsKey("error") && m.get("flights") instanceof List<?> l && !l.isEmpty());
     }
 
+    /** 盯价现查的结果：按最低价排好的航班，一班都没有时 note 说原因。 */
+    public record Now(List<Flight> flights, String note) {
+    }
+
+    /** 盯价用：现在就去各平台查这一天的航班，不走缓存、不发卡片、不扣积分。 */
+    @SuppressWarnings("unchecked")
+    public Now compareNow(String origin, String destination, LocalDate date, String cabin) {
+        Map<String, Object> out = compare(origin, destination, date.toString(), PAGE_FLIGHTS, cabin, CardHub.Tracker.none());
+        List<Flight> flights = out.get("flights") instanceof List<?> l ? (List<Flight>) l : List.of();
+        Object note = out.containsKey("error") ? out.get("error") : out.get("notice");
+        return new Now(flights, note == null ? null : String.valueOf(note));
+    }
+
     /**
      * 前后几天每天的最低价（只查飞猪，每天按价格从低到高查一次取第一班），给价格日历用。缓存 2 小时。
      */
@@ -488,12 +501,17 @@ public class FlightTools {
     }
 
     /** 在总截止时间前取结果，超时或出错记为失败。 */
+    /** 等一个平台的结果：超时、报错都只算这一家失败（带上原因），不影响其他平台。 */
     private static FlightPriceSource.Result await(Future<FlightPriceSource.Result> future, String platform, long deadline) {
         try {
-            return future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            FlightPriceSource.Result r = future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            return r == null ? FlightPriceSource.Result.failed(platform, "没有返回结果") : r;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return FlightPriceSource.Result.failed(platform, "查询被中断");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            return FlightPriceSource.Result.failed(platform, "查询出错：" + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()));
         } catch (Exception e) {
             future.cancel(true);
             return FlightPriceSource.Result.failed(platform, "查询超时");

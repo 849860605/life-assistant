@@ -128,6 +128,25 @@ public class TripEditTools {
         return result(ctx, tripId, tripEditor.patch(ctx, tripId, sorted(days.values()), null, null, null, changeNote));
     }
 
+    /** 只改出行须知，一次存成一个版本。 */
+    @Tool(description = """
+            修改已保存行程的出行须知（注意事项）：用户说"加上注意事项""补一下当地要注意什么""蚊虫、饮水这些写进去"时用。
+            先 getTrip 读出现有的 tips，在它基础上改好整段再传（会整段替换）。
+            一行一条、格式"标题：内容"，每条不超过 40 字，按用得上的写：天气穿衣（写预报的温度范围）、饮水饮食（自来水能不能喝、冰块生食）、
+            蚊虫防疫（登革热等，驱蚊液长袖）、防晒中暑、签证入境、插头电压和电话卡、货币支付、交通安全（右舵、租摩托、打车软件）、
+            带药预防、推荐携带（按 destinationHealth 的 gear 写）、风俗禁忌、高反、预约门票。饮水饮食、蚊虫防疫、带药预防这三条先调 destinationHealth，只按它返回的写，
+            没有的风险不加、不写处方药名和剂量。只写常识性提示，具体政策让用户以官方为准，不编造。""")
+    public Map<String, Object> updateTripTips(
+            @ToolParam(description = "行程 id") long tripId,
+            @ToolParam(description = "新的出行须知全文（Markdown，一行一条「标题：内容」）") String tips,
+            ToolContext toolContext) {
+        UserCtx ctx = ToolContexts.user(toolContext);
+        if (current(ctx, tripId) == null) {
+            return Map.of("error", "这个行程是早期的纯文字行程，改不了，用 saveTripPlan 重新生成");
+        }
+        return result(ctx, tripId, tripEditor.patchTips(ctx, tripId, tips));
+    }
+
     /** 删掉某几项，一次存成一个版本。 */
     @Tool(description = """
             修改已保存的行程：删掉某几项（例如"第一天删掉一个景点""不去 X 了"），其余不动。itemId 用 getTrip 返回的 id。
