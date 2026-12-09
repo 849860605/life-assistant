@@ -19,3 +19,8 @@ dist
 *.njsproj
 *.sln
 *.sw?
+# HBuilderX 云打包产物（apk 在 unpackage/release/apk）
+unpackage
+
+# 安卓签名证书和密码，绝不提交
+cert/

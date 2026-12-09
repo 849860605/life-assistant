@@ -74,7 +74,7 @@
                 <view class="bubble">
                   <text v-if="m.text">{{ m.text }}</text>
                   <view v-if="m.files?.length" class="b-files">
-                    <view v-for="f in m.files" :key="f.id" class="b-file" @click="openFile(f.id)"><Icon :name="fileIcon(f.name)" :size="13" color="currentColor" /><text>{{ f.name }}</text></view>
+                    <view v-for="f in m.files" :key="f.id" class="b-file" @click="openFile(f.id, f.name)"><Icon :name="fileIcon(f.name)" :size="13" color="currentColor" /><text>{{ f.name }}</text></view>
                   </view>
                 </view>
                 <view v-if="m.addState" class="add-note">
@@ -238,8 +238,7 @@ import { currentCity, pickedCity, setCurrentCity } from "../../utils/place";
 import { creditTotal, refreshCredits } from "../../utils/credits";
 import { flightNoIn } from "../../utils/priceCheck";
 import { dayLabel, hm, markdownToPlain, relativeTime, SKILL_NAMES, ymd } from "../../utils/format";
-import { ensureMediaTicket } from "../../utils/media";
-import { fileIcon, fileUrl, splitAttachments, UPLOAD_EXTS, type Attached } from "../../utils/attach";
+import { fileIcon, openUploaded, splitAttachments, UPLOAD_EXTS, type Attached } from "../../utils/attach";
 import { loadDraft, saveDraft, takeHandoff } from "../../utils/handoff";
 import type { ScheduleEvent, TodayAgenda, WeatherToday, UploadView } from "../../api/types";
 
@@ -368,10 +367,9 @@ function sendInput() {
   send(text, files);
 }
 
-/** 在新标签页打开原文件 */
-async function openFile(id: string) {
-  await ensureMediaTicket();
-  window.open(fileUrl(id), "_blank");
+/** 打开原文件：网页里新标签页，App 里预览或用系统查看器 */
+function openFile(id: string, name?: string | null) {
+  openUploaded(id, name);
 }
 
 /** 示例问题，城市用顶栏选的当前城市；icon 是前面的双色图标 */

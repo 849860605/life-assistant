@@ -99,7 +99,7 @@ export const SKILL_NAMES: Record<string, string> = {
   general: "通用",
 };
 
-/** 打开外部链接（点评、预订页、高德地图）：网页里新开标签页；其他端复制链接让用户自己打开。 */
+/** 打开外部链接（点评、预订页、高德地图）：网页里新开标签页；App 里拉起对应的 App 或系统浏览器；小程序里复制链接让用户自己打开。 */
 export function openUrl(url?: string | null) {
   // 只开 http(s) 链接；链接可能来自模型输出，javascript: 之类的一律不开
   if (!url || !/^https?:\/\//i.test(url)) return;
@@ -107,9 +107,25 @@ export function openUrl(url?: string | null) {
   if (openAmapOnHarmony(url)) return;
   window.open(url, "_blank", "noopener");
   // #endif
-  // #ifndef H5
+  // #ifdef APP-PLUS
+  openUrlInApp(url);
+  // #endif
+  // #ifndef H5 || APP-PLUS
   uni.setClipboardData({ data: url, success: () => uni.showToast({ title: "链接已复制", icon: "none" }) });
   // #endif
+}
+
+/**
+ * App 里打开链接：高德的路线、地点链接换成 amapuri:// 直接拉起高德 App，拉不起来（没装高德、iOS 上）就退回网页版；
+ * 其他链接交给系统浏览器，预订平台的网页自己会提示打开它们的 App。
+ */
+function openUrlInApp(url: string) {
+  const scheme = amapScheme(url);
+  if (scheme) {
+    plus.runtime.openURL(scheme, () => plus.runtime.openURL(url));
+    return;
+  }
+  plus.runtime.openURL(url);
 }
 
 /** 鸿蒙 5（HarmonyOS NEXT）的浏览器：不带 Android 标识，高德的跳转网页认不出来，只给网页版、调不起 App。 */
@@ -119,48 +135,74 @@ function isHarmonyNext(): boolean {
 }
 
 /** 高德跳转链接里的"经度,纬度,名称"拆开；格式不对时为空。 */
-function amapPoint(v: string | null): { lng: string; lat: string; name: string } | null {
+function amapPoint(v: string | undefined): { lng: string; lat: string; name: string } | null {
   if (!v) return null;
   const [lng, lat, ...rest] = v.split(",");
   if (!lng || !lat || Number.isNaN(Number(lng)) || Number.isNaN(Number(lat))) return null;
   return { lng, lat, name: rest.join(",") };
 }
 
+/** 拆高德跳转链接的路径和参数。不用 URL 对象：App 的逻辑层没有它。不是高德链接时为空。 */
+function parseAmapUrl(url: string): { path: string; q: Record<string, string> } | null {
+  const m = /^https?:\/\/uri\.amap\.com(\/[^?#]*)\??([^#]*)/i.exec(url);
+  if (!m) return null;
+  const q: Record<string, string> = {};
+  try {
+    for (const kv of m[2].split("&")) {
+      if (!kv) continue;
+      const i = kv.indexOf("=");
+      const k = decodeURIComponent(i < 0 ? kv : kv.slice(0, i));
+      q[k] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, " "));
+    }
+  } catch {
+    return null;
+  }
+  return { path: m[1], q };
+}
+
 /**
- * 鸿蒙 5 上把高德的路线、地点链接换成高德鸿蒙版的 amapuri://route/plan 直接调起 App（起点不填就是当前位置）；
- * 2 秒内页面没切走、也没弹"是否打开"，说明没装高德或调不起来，退回高德网页版。不是这种情况时返回 false。
+ * 把高德的路线（/navigation）、地点（/marker）网页链接换成 amapuri://route/plan 调起链接（起点不填就是当前位置）。
+ * 不是这两种链接时为空。
+ */
+export function amapScheme(url: string): string | null {
+  const u = parseAmapUrl(url);
+  if (!u) return null;
+  let to: { lng: string; lat: string; name: string } | null = null;
+  let from: { lng: string; lat: string; name: string } | null = null;
+  if (u.path === "/navigation") {
+    to = amapPoint(u.q.to);
+    from = amapPoint(u.q.from);
+  } else if (u.path === "/marker") {
+    to = amapPoint(`${u.q.position || ""},${u.q.name || ""}`);
+  }
+  if (!to) return null;
+  // 高德的出行方式：0 驾车、1 公交地铁、2 步行
+  const t = { bus: "1", walk: "2" }[u.q.mode || ""] || "0";
+  const params: Record<string, string> = { sourceApplication: "xinglo", dlat: to.lat, dlon: to.lng, dname: to.name, dev: "0", t };
+  if (from) {
+    params.slat = from.lat;
+    params.slon = from.lng;
+    params.sname = from.name;
+  }
+  const query = Object.keys(params)
+    .map((k) => `${k}=${encodeURIComponent(params[k])}`)
+    .join("&");
+  return `amapuri://route/plan?${query}`;
+}
+
+/**
+ * 鸿蒙 5 上用 amapuri:// 直接调起高德鸿蒙版；2 秒内页面没切走、也没弹"是否打开"，说明没装高德或调不起来，退回高德网页版。
+ * 不是鸿蒙、或不是能转换的链接时返回 false。
  */
 function openAmapOnHarmony(url: string): boolean {
   if (!isHarmonyNext()) return false;
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return false;
-  }
-  if (u.hostname !== "uri.amap.com") return false;
-  let to: { lng: string; lat: string; name: string } | null = null;
-  let from: { lng: string; lat: string; name: string } | null = null;
-  if (u.pathname === "/navigation") {
-    to = amapPoint(u.searchParams.get("to"));
-    from = amapPoint(u.searchParams.get("from"));
-  } else if (u.pathname === "/marker") {
-    to = amapPoint(`${u.searchParams.get("position") || ""},${u.searchParams.get("name") || ""}`);
-  }
-  if (!to) return false;
-  // 高德的出行方式：0 驾车、1 公交地铁、2 步行
-  const t = { bus: "1", walk: "2" }[u.searchParams.get("mode") || ""] || "0";
-  const q = new URLSearchParams({ sourceApplication: "xinglo", dlat: to.lat, dlon: to.lng, dname: to.name, dev: "0", t });
-  if (from) {
-    q.set("slat", from.lat);
-    q.set("slon", from.lng);
-    q.set("sname", from.name);
-  }
+  const scheme = amapScheme(url);
+  if (!scheme) return false;
   let left = false;
   const away = () => (left = true);
   window.addEventListener("blur", away, { once: true });
   document.addEventListener("visibilitychange", away, { once: true });
-  window.location.href = `amapuri://route/plan?${q}`;
+  window.location.href = scheme;
   setTimeout(() => {
     window.removeEventListener("blur", away);
     document.removeEventListener("visibilitychange", away);

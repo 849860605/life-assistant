@@ -1,5 +1,5 @@
 import { API_BASE } from "../api/http";
-import { mediaTicket } from "./media";
+import { ensureMediaTicket, mediaTicket } from "./media";
 
 /** 消息里带的一个附件：发消息时后端把识别出的文字拼成〔附件：文件名｜id〕…〔附件结束〕 */
 export interface Attached {
@@ -25,6 +25,41 @@ export const UPLOAD_EXTS = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".
 /** 原文件地址（图片、PDF 在新标签页打开，其他下载），用下载票据证明身份。 */
 export function fileUrl(id: string): string {
   return `${API_BASE}/api/v1/files/${id}/raw?mt=${encodeURIComponent(mediaTicket.value)}`;
+}
+
+/** 图片扩展名：App 里直接用图片预览打开，其他文件交给系统的查看器 */
+const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"];
+
+/** 打开已上传的原文件：网页里新开标签页；App 里先下载，图片直接预览、其他交给系统查看器打开。 */
+export async function openUploaded(id: string, name?: string | null) {
+  const ticket = await ensureMediaTicket();
+  if (!ticket) {
+    uni.showToast({ title: "登录状态失效，请重新登录", icon: "none" });
+    return;
+  }
+  const url = fileUrl(id);
+  // #ifdef H5
+  window.open(url, "_blank");
+  // #endif
+  // #ifndef H5
+  const ext = (name || "").toLowerCase().replace(/^.*(\.[a-z0-9]+)$/, "$1");
+  if (IMAGE_EXTS.includes(ext)) {
+    uni.previewImage({ urls: [url] });
+    return;
+  }
+  uni.showLoading({ title: "正在下载" });
+  uni.downloadFile({
+    url,
+    success: (res) =>
+      uni.openDocument({
+        filePath: res.tempFilePath,
+        showMenu: true,
+        fail: () => uni.showToast({ title: "手机上没有能打开这种文件的应用", icon: "none" }),
+      }),
+    fail: () => uni.showToast({ title: "下载失败", icon: "none" }),
+    complete: () => uni.hideLoading(),
+  });
+  // #endif
 }
 
 /** 按扩展名选图标 */

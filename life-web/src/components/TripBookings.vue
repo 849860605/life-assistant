@@ -27,7 +27,7 @@
         <text class="tag" :class="b.status">{{ STATUS[b.status] }}</text>
         <text class="tag src" :class="b.source">{{ SOURCE[b.source] }}</text>
         <text v-if="b.bookingNo" class="muted small">订单号 {{ b.bookingNo }}</text>
-        <text v-if="b.files.length" class="link small" @click="openFile(b.files[0].id)">凭证 {{ b.files.length }} 个</text>
+        <text v-if="b.files.length" class="link small" @click="openFile(b.files[0].id, b.files[0].name)">凭证 {{ b.files.length }} 个</text>
       </view>
       <view class="item-acts">
         <text v-if="b.expenseId" class="muted small">已记账</text>
@@ -92,7 +92,7 @@
           <text class="label">凭证（截图或 PDF，最多 5 个，只有你自己能看）</text>
           <view class="files">
             <view v-for="(f, i) in form.files" :key="f.key" class="file" :class="f.state">
-              <text class="file-name" @click="f.id && openFile(f.id)">{{ f.name }}</text>
+              <text class="file-name" @click="f.id && openFile(f.id, f.name)">{{ f.name }}</text>
               <text class="muted small">{{ f.state === "uploading" ? "上传中…" : f.state === "error" ? f.error : "" }}</text>
               <view class="file-x" @click="form.files.splice(i, 1)"><Icon name="close" :size="12" color="var(--muted)" /></view>
             </view>
@@ -116,8 +116,7 @@ import { api } from "../api";
 import { showError } from "../api/http";
 import type { TripBooking } from "../api/types";
 import Icon from "./Icon.vue";
-import { fileUrl } from "../utils/attach";
-import { ensureMediaTicket } from "../utils/media";
+import { openUploaded } from "../utils/attach";
 import { CURRENCIES, money } from "../utils/money";
 import { ymd } from "../utils/format";
 
@@ -253,9 +252,8 @@ function pickFiles() {
   });
 }
 
-async function openFile(id: string) {
-  await ensureMediaTicket();
-  window.open(fileUrl(id), "_blank");
+function openFile(id: string, name?: string | null) {
+  openUploaded(id, name);
 }
 
 async function save() {
